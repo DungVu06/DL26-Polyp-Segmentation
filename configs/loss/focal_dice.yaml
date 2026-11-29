@@ -1,0 +1,13 @@
+_target_: src.losses.segmentation.WeightedSumLoss
+name: focal_dice
+losses:
+  focal:
+    _target_: src.losses.segmentation.FocalLoss
+    alpha: 0.25
+    gamma: 2.0
+  dice:
+    _target_: src.losses.segmentation.DiceLoss
+    smooth: 1.0
+weights:
+  focal: 1.0
+  dice: 1.0
