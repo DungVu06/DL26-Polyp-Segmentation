@@ -29,6 +29,7 @@ class SegmentationTrainer:
         log_every_n_steps: int,
         image_log_every_n_epochs: int,
         logger: Any,
+        artifact_name: str = "best-model",
     ) -> None:
         if monitor not in {"loss", "dice", "iou"}:
             raise ValueError("monitor must be one of: loss, dice, iou")
@@ -45,6 +46,7 @@ class SegmentationTrainer:
         self.log_every_n_steps = log_every_n_steps
         self.image_log_every_n_epochs = image_log_every_n_epochs
         self.logger = logger
+        self.artifact_name = artifact_name
 
     @staticmethod
     def _resolve_device(requested: str) -> torch.device:
@@ -90,7 +92,7 @@ class SegmentationTrainer:
                 best_score, best_epoch, stale_epochs = score, epoch, 0
                 self._save_checkpoint(checkpoint_path, model, optimizer, epoch, best_score, config)
                 shutil.copy2(checkpoint_path, latest_checkpoint_path)
-                self.logger.log_artifact(checkpoint_path, name="best-model", artifact_type="model")
+                self.logger.log_artifact(checkpoint_path, name=self.artifact_name, artifact_type="model")
             else:
                 stale_epochs += 1
 
