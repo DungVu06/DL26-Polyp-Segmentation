@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -31,12 +32,15 @@ class WandbLogger:
         tags: Sequence[str],
         mode: str,
         run_config: Mapping[str, Any] | None = None,
+        keep_latest_artifact: bool = False,
     ) -> None:
         try:
             import wandb
         except ImportError as error:
             raise ImportError("W&B is configured but not installed. Run `pip install wandb`.") from error
         self.wandb = wandb
+        self.keep_latest_artifact = keep_latest_artifact and mode == "online"
+        self._latest_artifacts: dict[tuple[str, str], Any] = {}
         self.run = wandb.init(
             project=project,
             entity=entity,
@@ -67,7 +71,21 @@ class WandbLogger:
     def log_artifact(self, path: str | Path, name: str, artifact_type: str) -> None:
         artifact = self.wandb.Artifact(name=name, type=artifact_type)
         artifact.add_file(str(path))
-        self.run.log_artifact(artifact)
+        uploaded = self.run.log_artifact(artifact)
+        if not self.keep_latest_artifact:
+            return
+
+        uploaded.wait()
+        key = (name, artifact_type)
+        previous = self._latest_artifacts.get(key)
+        self._latest_artifacts[key] = uploaded
+        if previous is not None and previous.id != uploaded.id:
+            try:
+                source_run = previous.logged_by()
+                if source_run is not None and source_run.id == self.run.id:
+                    previous.delete()
+            except self.wandb.errors.Error as error:
+                warnings.warn(f"Could not delete previous W&B artifact {previous.name}: {error}", stacklevel=2)
 
     def finish(self) -> None:
         self.run.finish()
