@@ -33,6 +33,7 @@ class WandbLogger:
         mode: str,
         run_config: Mapping[str, Any] | None = None,
         keep_latest_artifact: bool = False,
+        group: str | None = None,
     ) -> None:
         try:
             import wandb
@@ -45,6 +46,7 @@ class WandbLogger:
             project=project,
             entity=entity,
             name=run_name,
+            group=group,
             tags=list(tags),
             config=dict(run_config or {}),
             mode=mode,
