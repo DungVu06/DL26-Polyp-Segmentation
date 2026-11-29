@@ -31,6 +31,7 @@ class WandbLogger:
         tags: Sequence[str],
         mode: str,
         run_config: Mapping[str, Any] | None = None,
+        group: str | None = None,
     ) -> None:
         try:
             import wandb
@@ -41,6 +42,7 @@ class WandbLogger:
             project=project,
             entity=entity,
             name=run_name,
+            group=group,
             tags=list(tags),
             config=dict(run_config or {}),
             mode=mode,
