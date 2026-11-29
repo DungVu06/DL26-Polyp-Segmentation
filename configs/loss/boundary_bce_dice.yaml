@@ -1,0 +1,13 @@
+_target_: src.losses.segmentation.WeightedSumLoss
+name: boundary_bce_dice
+losses:
+  bce:
+    _target_: src.losses.segmentation.BoundaryWeightedBCELoss
+    band_radius: 5
+    boundary_weight: 2.0
+  dice:
+    _target_: src.losses.segmentation.DiceLoss
+    smooth: 1.0
+weights:
+  bce: 1.0
+  dice: 1.0
