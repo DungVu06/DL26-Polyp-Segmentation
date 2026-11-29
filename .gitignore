@@ -36,6 +36,7 @@ datasets/
 *.bin
 checkpoints/
 weights/
+external/TransUNet/
 saved_models/
 
 # === 4. Log huấn luyện (Hydra, WandB, TensorBoard) ===
@@ -63,3 +64,5 @@ archive
 kvasir-seg-notebook.ipynb
 
 kaggle
+
+tmp.txt

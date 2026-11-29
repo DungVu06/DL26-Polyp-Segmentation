@@ -103,6 +103,21 @@ python evaluate.py evaluation.checkpoint_path='outputs/checkpoints/<run_name>/be
 
 ## Cách thêm model
 
+### Hai biến thể TransUNet pretrained
+
+`model=transunet_resnet34` dùng encoder ResNet-34 ImageNet pretrained từ torchvision; Transformer và decoder khởi tạo mới. Cài `torchvision` tương thích với bản PyTorch đang dùng. Có thể đặt `model.pretrained=false` để chạy cùng kiến trúc từ đầu.
+
+`model=transunet_official` tự clone [source chính thức](https://github.com/Beckschen/TransUNet) và tải weights R50–ViT-B/16 từ [bản mirror Hugging Face](https://huggingface.co/ccf92/ViT_IQA_Model/blob/main/R50%2BViT-B_16.npz) khi chưa có file, sau đó kiểm tra SHA-256. Cần `git`, `huggingface-hub`, `ml-collections`, `scipy` và Internet cho lần đầu. Truyền `model.source_dir=... model.weights_path=... model.download=false` để dùng file đã có. Transformer và hybrid encoder nạp weights, decoder segmentation khởi tạo mới.
+
+Ví dụ chọn một trong bảy loss hiện có:
+
+```bash
+python train.py model=transunet_resnet34 loss=bce_dice project.run_id=resnet_bce_dice
+python train.py model=transunet_official loss=bce_dice project.run_id=official_bce_dice
+```
+
+Khi evaluate, truyền cùng model, loss, run_id và đường dẫn source/weights đã dùng lúc train. Hai model mặc định dùng ảnh 224×224; nếu đổi kích thước thì đồng bộ `dataset.image_size` và `model.input_size`.
+
 Mỗi model mới cần đúng hai phần:
 
 1. Tạo class `torch.nn.Module` trong `src/models/`. Input là `[B, 3, H, W]`, output là binary logits `[B, 1, H, W]`.
