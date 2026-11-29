@@ -6,6 +6,7 @@ grad_clip_norm: 1.0
 early_stopping_patience: 20
 monitor: iou
 monitor_mode: max
+ema_decay: null
 checkpoint_dir: ${paths.checkpoint_dir}
 artifact_name: best-model-${model.name}-${project.run_id}
 log_every_n_steps: 10

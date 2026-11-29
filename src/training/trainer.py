@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 import torch
 from torch import nn
+from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn
 from tqdm.auto import tqdm
 
 from src.training.schedulers import SchedulerHandle
@@ -30,11 +31,14 @@ class SegmentationTrainer:
         image_log_every_n_epochs: int,
         logger: Any,
         artifact_name: str = "best-model",
+        ema_decay: float | None = None,
     ) -> None:
         if monitor not in {"loss", "dice", "iou"}:
             raise ValueError("monitor must be one of: loss, dice, iou")
         if monitor_mode not in {"min", "max"}:
             raise ValueError("monitor_mode must be one of: min, max")
+        if ema_decay is not None and not 0.0 < ema_decay < 1.0:
+            raise ValueError("ema_decay must be between 0 and 1, or null to disable EMA")
         self.max_epochs = max_epochs
         self.device = self._resolve_device(device)
         self.use_amp = amp and self.device.type == "cuda"
@@ -47,6 +51,7 @@ class SegmentationTrainer:
         self.image_log_every_n_epochs = image_log_every_n_epochs
         self.logger = logger
         self.artifact_name = artifact_name
+        self.ema_decay = ema_decay
 
     @staticmethod
     def _resolve_device(requested: str) -> torch.device:
@@ -71,17 +76,41 @@ class SegmentationTrainer:
         train_loader = datamodule.train_dataloader()
         scheduler_handle = scheduler_factory(optimizer=optimizer, total_steps=self.max_epochs * len(train_loader))
         scaler = torch.cuda.amp.GradScaler(enabled=self.use_amp)
+        ema_model = None
+        if self.ema_decay is not None:
+            ema_model = AveragedModel(
+                model, multi_avg_fn=get_ema_multi_avg_fn(self.ema_decay), use_buffers=True
+            ).requires_grad_(False)
         best_score = float("inf") if self.monitor_mode == "min" else float("-inf")
+        best_ema_score, best_ema_epoch = best_score, 0
         best_epoch, stale_epochs = 0, 0
         self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
         checkpoint_path = self.checkpoint_dir / "best.ckpt"
+        ema_checkpoint_path = self.checkpoint_dir / "best-ema.ckpt"
         latest_checkpoint_path = self.checkpoint_dir.parent / "latest.ckpt"
 
         for epoch in range(1, self.max_epochs + 1):
-            train_metrics, _ = self._run_epoch(model, train_loader, criterion, optimizer, scaler, epoch, "train", scheduler_handle=scheduler_handle)
-            val_metrics, examples = self._run_epoch(model, datamodule.val_dataloader(), criterion, None, scaler, epoch, "val")
+            train_metrics, _ = self._run_epoch(
+                model, train_loader, criterion, optimizer, scaler, epoch, "train",
+                scheduler_handle=scheduler_handle, ema_model=ema_model,
+            )
+            val_loader = datamodule.val_dataloader()
+            val_metrics, examples = self._run_epoch(model, val_loader, criterion, None, scaler, epoch, "val")
             epoch_metrics = {f"train/{key}": value for key, value in train_metrics.items()}
             epoch_metrics.update({f"val/{key}": value for key, value in val_metrics.items()})
+            if ema_model is not None and ema_model.n_averaged.item() > 0:
+                # Keep the extra validation pass from advancing the training loader's CPU RNG.
+                with torch.random.fork_rng(devices=[]):
+                    ema_metrics, _ = self._run_epoch(
+                        ema_model.module, val_loader, criterion, None, scaler, epoch, "val_ema"
+                    )
+                epoch_metrics.update({f"val_ema/{key}": value for key, value in ema_metrics.items()})
+                ema_score = ema_metrics[self.monitor]
+                if self._is_improvement(ema_score, best_ema_score):
+                    best_ema_score, best_ema_epoch = ema_score, epoch
+                    self._save_checkpoint(
+                        ema_checkpoint_path, ema_model.module, None, epoch, ema_score, config
+                    )
             epoch_metrics["lr"] = optimizer.param_groups[0]["lr"]
             epoch_metrics["epoch"] = epoch
             self.logger.log_metrics(epoch_metrics, step=epoch * len(train_loader))
@@ -110,7 +139,17 @@ class SegmentationTrainer:
             if stale_epochs >= self.early_stopping_patience:
                 break
 
-        return {"best_epoch": best_epoch, f"best_val_{self.monitor}": best_score, "checkpoint": str(checkpoint_path)}
+        result = {"best_epoch": best_epoch, f"best_val_{self.monitor}": best_score, "checkpoint": str(checkpoint_path)}
+        if best_ema_epoch > 0:
+            self.logger.log_artifact(
+                ema_checkpoint_path, name=f"{self.artifact_name}-ema", artifact_type="model"
+            )
+            result.update({
+                "best_ema_epoch": best_ema_epoch,
+                f"best_val_ema_{self.monitor}": best_ema_score,
+                "ema_checkpoint": str(ema_checkpoint_path),
+            })
+        return result
 
     def evaluate(
         self,
@@ -153,8 +192,10 @@ class SegmentationTrainer:
         prediction_dir: str | None = None,
         threshold: float = 0.5,
         scheduler_handle: SchedulerHandle | None = None,
+        ema_model: AveragedModel | None = None,
     ) -> tuple[dict[str, float], tuple[np.ndarray, np.ndarray, np.ndarray, list[str]] | None]:
         training = optimizer is not None
+        step_scheduler = scheduler_handle is not None and scheduler_handle.step_on == "step"
         model.train(training)
         metrics = BinarySegmentationMetrics(threshold=threshold)
         total_loss, sample_count = 0.0, 0
@@ -181,8 +222,11 @@ class SegmentationTrainer:
                     previous_scale = scaler.get_scale()
                     scaler.step(optimizer)
                     scaler.update()
-                    if scheduler_handle is not None and scheduler_handle.step_on == "step" and scaler.get_scale() >= previous_scale:
-                        scheduler_handle.scheduler.step()
+                    if (ema_model is not None or step_scheduler) and scaler.get_scale() >= previous_scale:
+                        if ema_model is not None:
+                            ema_model.update_parameters(model)
+                        if step_scheduler:
+                            scheduler_handle.scheduler.step()
 
                 batch_size = images.shape[0]
                 total_loss += loss.detach().item() * batch_size
@@ -215,21 +259,20 @@ class SegmentationTrainer:
     def _save_checkpoint(
         path: Path,
         model: nn.Module,
-        optimizer: torch.optim.Optimizer,
+        optimizer: torch.optim.Optimizer | None,
         epoch: int,
         score: float,
         config: Mapping[str, Any],
     ) -> None:
-        torch.save(
-            {
-                "epoch": epoch,
-                "score": score,
-                "model_state_dict": model.state_dict(),
-                "optimizer_state_dict": optimizer.state_dict(),
-                "config": dict(config),
-            },
-            path,
-        )
+        checkpoint = {
+            "epoch": epoch,
+            "score": score,
+            "model_state_dict": model.state_dict(),
+            "config": dict(config),
+        }
+        if optimizer is not None:
+            checkpoint["optimizer_state_dict"] = optimizer.state_dict()
+        torch.save(checkpoint, path)
 
     @staticmethod
     def _save_predictions(logits: torch.Tensor, filenames: list[str] | tuple[str, ...], output_dir: Path, threshold: float) -> None:
