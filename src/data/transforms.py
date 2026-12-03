@@ -32,8 +32,10 @@ def build_train_transform(
     image_size: int | Sequence[int] = (224, 224),
     augmentation: str = "default",
 ) -> A.Compose:
-    if augmentation not in {"default", "photo", "crop", "photo_crop"}:
-        raise ValueError("augmentation must be default, photo, crop, or photo_crop")
+    if augmentation not in {"default", "photo", "crop", "photo_crop", "no_affine", "no_color"}:
+        raise ValueError(
+            "augmentation must be default, photo, crop, photo_crop, no_affine, or no_color"
+        )
     height, width = _height_width(image_size)
     transforms = [
         A.Resize(height, width),
@@ -51,6 +53,10 @@ def build_train_transform(
         A.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
         ToTensorV2(),
     ]
+    if augmentation == "no_affine":
+        transforms = [transform for transform in transforms if not isinstance(transform, A.ShiftScaleRotate)]
+    if augmentation == "no_color":
+        transforms = [transform for transform in transforms if not isinstance(transform, A.ColorJitter)]
     if augmentation in {"crop", "photo_crop"}:
         transforms.insert(
             0,
