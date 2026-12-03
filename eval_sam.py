@@ -51,7 +51,8 @@ def main(cfg: DictConfig) -> None:
 
     try:
         with torch.no_grad():
-            for images, masks in datamodule.test_dataloader():
+            for batch in datamodule.test_dataloader():
+                images, masks = batch[0], batch[1]
                 if masks.ndim == 3:
                     masks = masks.unsqueeze(1)
                 for image_t, mask_t in zip(images, masks):
