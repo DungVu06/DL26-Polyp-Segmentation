@@ -28,26 +28,52 @@ def _get_unet_norm(use_pretrained: bool = False) -> A.Normalize:
 # ==========================================
 # 1. TRANSUNET / DEFAULT PRETRAINED
 # ==========================================
-def build_train_transform(image_size: int | Sequence[int] = (224, 224)) -> A.Compose:
+def build_train_transform(
+    image_size: int | Sequence[int] = (224, 224),
+    augmentation: str = "default",
+) -> A.Compose:
+    if augmentation not in {"default", "photo", "crop", "photo_crop"}:
+        raise ValueError("augmentation must be default, photo, crop, or photo_crop")
     height, width = _height_width(image_size)
-    return A.Compose(
-        [
-            A.Resize(height, width),
-            A.HorizontalFlip(p=0.5),
-            A.VerticalFlip(p=0.5),
-            A.RandomRotate90(p=0.5),
-            A.ShiftScaleRotate(
-                shift_limit=0.0625,
-                scale_limit=0.1,
-                rotate_limit=30,
-                border_mode=cv2.BORDER_CONSTANT,
+    transforms = [
+        A.Resize(height, width),
+        A.HorizontalFlip(p=0.5),
+        A.VerticalFlip(p=0.5),
+        A.RandomRotate90(p=0.5),
+        A.ShiftScaleRotate(
+            shift_limit=0.0625,
+            scale_limit=0.1,
+            rotate_limit=30,
+            border_mode=cv2.BORDER_CONSTANT,
+            p=0.5,
+        ),
+        A.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.15, hue=0.05, p=0.4),
+        A.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
+        ToTensorV2(),
+    ]
+    if augmentation in {"crop", "photo_crop"}:
+        transforms.insert(
+            0,
+            A.RandomResizedCrop(
+                size=(height, width),
+                scale=(0.8, 1.0),
+                ratio=(0.9, 1.1),
+                mask_interpolation=cv2.INTER_NEAREST,
                 p=0.5,
             ),
-            A.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.15, hue=0.05, p=0.4),
-            A.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
-            ToTensorV2(),
+        )
+    if augmentation in {"photo", "photo_crop"}:
+        transforms[-2:-2] = [
+            A.RandomGamma(gamma_limit=(80, 120), p=0.3),
+            A.OneOf(
+                [
+                    A.GaussianBlur(blur_limit=(3, 3), sigma_limit=(0.1, 0.8), p=1.0),
+                    A.GaussNoise(std_range=(0.01, 0.03), mean_range=(0.0, 0.0), p=1.0),
+                ],
+                p=0.2,
+            ),
         ]
-    )
+    return A.Compose(transforms)
 
 
 def build_eval_transform(image_size: int | Sequence[int] = (224, 224)) -> A.Compose:
