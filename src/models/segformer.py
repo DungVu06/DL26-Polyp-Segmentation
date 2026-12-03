@@ -23,6 +23,7 @@ class SegFormer(nn.Module):
         name: str = "segformer",
         decoder_stages: Sequence[int] | None = None,
         freeze_encoder_stages: Sequence[int] | None = None,
+        drop_path_rate: float | None = None,
         **kwargs,
     ) -> None:
         super().__init__()
@@ -40,14 +41,21 @@ class SegFormer(nn.Module):
             ) from error
 
         if pretrained:
+            pretrained_kwargs: dict[str, object] = {
+                "num_labels": out_channels,
+                "ignore_mismatched_sizes": True,
+            }
+            if drop_path_rate is not None:
+                pretrained_kwargs["drop_path_rate"] = drop_path_rate
             self.model = SegformerForSemanticSegmentation.from_pretrained(
                 model_name,
-                num_labels=out_channels,
-                ignore_mismatched_sizes=True,
+                **pretrained_kwargs,
             )
         else:
             config = SegformerConfig.from_pretrained(model_name)
             config.num_labels = out_channels
+            if drop_path_rate is not None:
+                config.drop_path_rate = drop_path_rate
             self.model = SegformerForSemanticSegmentation(config)
 
         if decoder_stages is not None:
