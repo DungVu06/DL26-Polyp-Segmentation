@@ -22,6 +22,8 @@ class SegFormer(nn.Module):
         pretrained: bool = True,
         name: str = "segformer",
         decoder_stages: Sequence[int] | None = None,
+        freeze_encoder_stages: Sequence[int] | None = None,
+        drop_path_rate: float | None = None,
         **kwargs,
     ) -> None:
         super().__init__()
@@ -39,18 +41,53 @@ class SegFormer(nn.Module):
             ) from error
 
         if pretrained:
+            pretrained_kwargs: dict[str, object] = {
+                "num_labels": out_channels,
+                "ignore_mismatched_sizes": True,
+            }
+            if drop_path_rate is not None:
+                pretrained_kwargs["drop_path_rate"] = drop_path_rate
             self.model = SegformerForSemanticSegmentation.from_pretrained(
                 model_name,
-                num_labels=out_channels,
-                ignore_mismatched_sizes=True,
+                **pretrained_kwargs,
             )
         else:
             config = SegformerConfig.from_pretrained(model_name)
             config.num_labels = out_channels
+            if drop_path_rate is not None:
+                config.drop_path_rate = drop_path_rate
             self.model = SegformerForSemanticSegmentation(config)
 
         if decoder_stages is not None:
             self._select_decoder_stages(decoder_stages)
+        if freeze_encoder_stages is not None:
+            self._freeze_encoder_stages(freeze_encoder_stages)
+
+    def _freeze_encoder_stages(self, frozen_stages: Sequence[int]) -> None:
+        stage_count = self.model.config.num_encoder_blocks
+        stages = tuple(frozen_stages)
+        if (
+            any(type(stage) is not int or not 1 <= stage <= stage_count for stage in stages)
+            or len(set(stages)) != len(stages)
+        ):
+            raise ValueError(f"freeze_encoder_stages must contain unique stage numbers from 1 to {stage_count}")
+        if not stages:
+            return
+
+        backbone = self.model.segformer
+        grouped_stages = getattr(backbone, "stages", None)
+        if grouped_stages is not None and len(grouped_stages) == stage_count:
+            stage_modules = [(stage,) for stage in grouped_stages]
+        else:
+            encoder = getattr(backbone, "encoder", backbone)
+            parts = [getattr(encoder, name, ()) for name in ("patch_embeddings", "block", "layer_norm")]
+            if any(len(modules) != stage_count for modules in parts):
+                raise RuntimeError("The installed Transformers SegFormer encoder has an unsupported stage layout")
+            stage_modules = list(zip(*parts))
+
+        for stage in stages:
+            for module in stage_modules[stage - 1]:
+                module.requires_grad_(False)
 
     def _select_decoder_stages(self, decoder_stages: Sequence[int]) -> None:
         stage_count = self.model.config.num_encoder_blocks

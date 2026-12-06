@@ -12,6 +12,7 @@ persistent_workers: true
 train_transform:
   _target_: src.data.transforms.build_train_transform
   _partial_: true
+  augmentation: default
 eval_transform:
   _target_: src.data.transforms.build_eval_transform
   _partial_: true

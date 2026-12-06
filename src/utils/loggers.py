@@ -42,6 +42,7 @@ class WandbLogger:
         self.wandb = wandb
         self.keep_latest_artifact = keep_latest_artifact and mode == "online"
         self._latest_artifacts: dict[tuple[str, str], Any] = {}
+        self._superseded_artifacts: list[Any] = []
         self.run = wandb.init(
             project=project,
             entity=entity,
@@ -82,12 +83,16 @@ class WandbLogger:
         previous = self._latest_artifacts.get(key)
         self._latest_artifacts[key] = uploaded
         if previous is not None and previous.id != uploaded.id:
+            self._superseded_artifacts.append(previous)
+
+    def finish(self) -> None:
+        # Finish uploads before deleting versions the SDK may still use as a base.
+        self.run.finish()
+        for previous in self._superseded_artifacts:
             try:
                 source_run = previous.logged_by()
                 if source_run is not None and source_run.id == self.run.id:
                     previous.delete()
             except self.wandb.errors.Error as error:
                 warnings.warn(f"Could not delete previous W&B artifact {previous.name}: {error}", stacklevel=2)
-
-    def finish(self) -> None:
-        self.run.finish()
+        self._superseded_artifacts.clear()
