@@ -23,6 +23,7 @@ def main(cfg: DictConfig) -> None:
     print(f"Run: {cfg.project.run_name} | device: {trainer.device} | parameters: {parameter_count:,}")
     try:
         result = trainer.fit(model, datamodule, criterion, optimizer_factory, scheduler_factory, resolved_config)
+        logger.log_summary(result)
         print(f"Training complete: {result}")
     finally:
         logger.finish()
