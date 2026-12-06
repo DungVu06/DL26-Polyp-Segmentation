@@ -18,7 +18,7 @@ class _PretrainedWeights:
 
 class OfficialTransUNet(nn.Module):
     def __init__(self, source_dir, weights_path, name='transunet_official', input_size=224,
-                 out_channels=1, n_skip=3, download=True):
+                 out_channels=1, n_skip=3, download=True, dropout: float | None = None):
         super().__init__()
         del name
         source = Path(source_dir).expanduser().resolve()
@@ -46,6 +46,8 @@ class OfficialTransUNet(nn.Module):
         from networks.vit_seg_modeling import CONFIGS, VisionTransformer
 
         config = copy.deepcopy(CONFIGS['R50-ViT-B_16'])
+        if dropout is not None:
+            config.transformer.dropout_rate = dropout
         config.n_classes = out_channels
         config.n_skip = n_skip
         config.patches.grid = (input_size // 16, input_size // 16)
