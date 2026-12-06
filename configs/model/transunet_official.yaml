@@ -5,4 +5,5 @@ weights_path: ${oc.env:TRANSUNET_WEIGHTS,./weights/R50+ViT-B_16.npz}
 input_size: 224
 out_channels: 1
 n_skip: 3
+dropout: null
 download: true
