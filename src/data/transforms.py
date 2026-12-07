@@ -32,10 +32,8 @@ def build_train_transform(
     image_size: int | Sequence[int] = (224, 224),
     augmentation: str = "default",
 ) -> A.Compose:
-    if augmentation not in {"default", "photo", "crop", "photo_crop", "no_affine", "no_color"}:
-        raise ValueError(
-            "augmentation must be default, photo, crop, photo_crop, no_affine, or no_color"
-        )
+    if augmentation not in {"default", "coarse_dropout"}:
+        raise ValueError("augmentation must be default or coarse_dropout")
     height, width = _height_width(image_size)
     transforms = [
         A.Resize(height, width),
@@ -50,35 +48,19 @@ def build_train_transform(
             p=0.5,
         ),
         A.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.15, hue=0.05, p=0.4),
-        A.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
-        ToTensorV2(),
     ]
-    if augmentation == "no_affine":
-        transforms = [transform for transform in transforms if not isinstance(transform, A.ShiftScaleRotate)]
-    if augmentation == "no_color":
-        transforms = [transform for transform in transforms if not isinstance(transform, A.ColorJitter)]
-    if augmentation in {"crop", "photo_crop"}:
-        transforms.insert(
-            0,
-            A.RandomResizedCrop(
-                size=(height, width),
-                scale=(0.8, 1.0),
-                ratio=(0.9, 1.1),
-                mask_interpolation=cv2.INTER_NEAREST,
-                p=0.5,
-            ),
+    if augmentation == "coarse_dropout":
+        transforms.append(
+            A.CoarseDropout(
+                num_holes_range=(1, 2),
+                hole_height_range=(0.05, 0.20),
+                hole_width_range=(0.05, 0.20),
+                fill=0,
+                fill_mask=None,
+                p=0.3,
+            )
         )
-    if augmentation in {"photo", "photo_crop"}:
-        transforms[-2:-2] = [
-            A.RandomGamma(gamma_limit=(80, 120), p=0.3),
-            A.OneOf(
-                [
-                    A.GaussianBlur(blur_limit=(3, 3), sigma_limit=(0.1, 0.8), p=1.0),
-                    A.GaussNoise(std_range=(0.01, 0.03), mean_range=(0.0, 0.0), p=1.0),
-                ],
-                p=0.2,
-            ),
-        ]
+    transforms.extend([A.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD), ToTensorV2()])
     return A.Compose(transforms)
 
 
