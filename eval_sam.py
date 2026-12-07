@@ -68,6 +68,7 @@ def main(cfg: DictConfig) -> None:
                             outputs.pred_masks.cpu(),
                             inputs["original_sizes"].cpu(),
                             inputs["reshaped_input_sizes"].cpu(),
+                            binarize=False,
                         )
                         logits = upscaled[0][:, 0, :, :].float()
                     metrics.update(logits, mask_t.cpu())

@@ -13,6 +13,9 @@ class NoOpLogger:
     def log_metrics(self, metrics: Mapping[str, float], step: int | None = None) -> None:
         del metrics, step
 
+    def log_summary(self, values: Mapping[str, Any]) -> None:
+        del values
+
     def log_predictions(self, images: Any, masks: Any, predictions: Any, captions: Sequence[str], step: int) -> None:
         del images, masks, predictions, captions, step
 
@@ -55,6 +58,9 @@ class WandbLogger:
 
     def log_metrics(self, metrics: Mapping[str, float], step: int | None = None) -> None:
         self.run.log(dict(metrics), step=step)
+
+    def log_summary(self, values: Mapping[str, Any]) -> None:
+        self.run.summary.update(dict(values))
 
     def log_predictions(self, images: Any, masks: Any, predictions: Any, captions: Sequence[str], step: int) -> None:
         examples = []
