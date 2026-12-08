@@ -53,7 +53,12 @@ def main(cfg: DictConfig):
     data.setup()
     processor = SamProcessor.from_pretrained("facebook/sam-vit-base")
     sam = SamModel.from_pretrained("facebook/sam-vit-base").to(device).eval()
-    final_metric, baseline_metric = BinarySegmentationMetrics(), BinarySegmentationMetrics()
+    unet_threshold = float(cfg.get("unet_threshold", 0.5))
+    sam_threshold = float(cfg.get("sam_threshold", 0.5))
+    if not (0 < unet_threshold < 1 and 0 < sam_threshold < 1):
+        raise ValueError("unet_threshold and sam_threshold must be between 0 and 1")
+    final_metric = BinarySegmentationMetrics(threshold=sam_threshold)
+    baseline_metric = BinarySegmentationMetrics(threshold=unet_threshold)
     grid_size = int(cfg.get("sam_grid_size", 8))
     if grid_size < 1:
         raise ValueError("sam_grid_size must be positive")
@@ -70,7 +75,7 @@ def main(cfg: DictConfig):
                 # Load RGB directly: no dependence on U-Net normalization or labels.
                 image = Image.open(data.dataset_root / "images" / name).convert("RGB").resize((width, height))
                 if mode == "unet_box":
-                    predicted = torch.sigmoid(unet_logits[index]).squeeze().numpy() >= .5
+                    predicted = torch.sigmoid(unet_logits[index]).squeeze().numpy() >= unet_threshold
                     prompt = _extract_prompt(predicted, "box")
                     prompts = [prompt] if prompt is not None else []
                 else:
@@ -98,10 +103,13 @@ def main(cfg: DictConfig):
                             best_quality, logits = float(quality), candidate[None]
                 # Ground truth is accessed only here to calculate final metrics.
                 final_metric.update(logits, masks[index])
-                Image.fromarray((logits.squeeze().numpy() >= 0).astype(np.uint8)*255).save(output / (Path(name).stem + ".png"))
+                prediction = torch.sigmoid(logits).squeeze().numpy() >= sam_threshold
+                Image.fromarray(prediction.astype(np.uint8)*255).save(output / (Path(name).stem + ".png"))
     result = {"mode": mode, "sam": final_metric.compute(),
               "selection": "highest SAM predicted IoU; no ground-truth selection",
-              "image_size": dataset_config["image_size"], "grid_size": grid_size if mode == "auto" else None}
+              "image_size": dataset_config["image_size"], "grid_size": grid_size if mode == "auto" else None,
+              "unet_threshold": unet_threshold if unet is not None else None,
+              "sam_threshold": sam_threshold}
     if unet is not None:
         result["unet_baseline"] = baseline_metric.compute()
     (output / "metrics.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
@@ -109,7 +117,9 @@ def main(cfg: DictConfig):
     logger = instantiate(cfg.logger, run_config=OmegaConf.to_container(cfg, resolve=True), _recursive_=False)
     try:
         metrics = {f"test/{key}": value for key, value in result["sam"].items()}
-        metrics["test/threshold"] = 0.5
+        metrics["test/threshold"] = sam_threshold
+        if unet is not None:
+            metrics["unet_baseline/threshold"] = unet_threshold
         if "unet_baseline" in result:
             metrics.update({f"unet_baseline/{key}": value
                             for key, value in result["unet_baseline"].items()})
