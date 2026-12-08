@@ -32,8 +32,8 @@ def build_train_transform(
     image_size: int | Sequence[int] = (224, 224),
     augmentation: str = "default",
 ) -> A.Compose:
-    if augmentation not in {"default", "coarse_dropout"}:
-        raise ValueError("augmentation must be default or coarse_dropout")
+    if augmentation not in {"default", "coarse_dropout", "no_color"}:
+        raise ValueError("augmentation must be default, coarse_dropout, or no_color")
     height, width = _height_width(image_size)
     transforms = [
         A.Resize(height, width),
@@ -49,6 +49,8 @@ def build_train_transform(
         ),
         A.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.15, hue=0.05, p=0.4),
     ]
+    if augmentation == "no_color":
+        transforms = [transform for transform in transforms if not isinstance(transform, A.ColorJitter)]
     if augmentation == "coarse_dropout":
         transforms.append(
             A.CoarseDropout(
