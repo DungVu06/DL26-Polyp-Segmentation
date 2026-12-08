@@ -42,9 +42,13 @@ def main(cfg: DictConfig):
         unet = instantiate(OmegaConf.create(model_config)).to(device).eval()
         unet.load_state_dict(checkpoint["model_state_dict"], strict=True)
         # Preserve the checkpoint's input size, normalization, and split.
+        runtime_dataset = dict(dataset_config)
         dataset_config.update(saved["dataset"])
-        dataset_config["root_dir"] = OmegaConf.to_container(cfg.dataset, resolve=True)["root_dir"]
-        dataset_config["split_file"] = OmegaConf.to_container(cfg.dataset, resolve=True)["split_file"]
+        # Keep checkpoint preprocessing, but use the current machine's data access.
+        for key in ("root_dir", "split_file", "download", "kaggle_dataset",
+                    "batch_size", "num_workers", "persistent_workers", "pin_memory"):
+            if key in runtime_dataset:
+                dataset_config[key] = runtime_dataset[key]
     data = instantiate(OmegaConf.create(dataset_config))
     data.setup()
     processor = SamProcessor.from_pretrained("facebook/sam-vit-base")
@@ -75,9 +79,16 @@ def main(cfg: DictConfig):
                     prompts = [{"input_points": [[[float(x), float(y)]]], "input_labels": [[1]]}
                                for y in ys for x in xs]
                 best_quality, logits = float("-inf"), torch.full((1, height, width), -100.)
+                image_embeddings = None
                 for prompt in prompts:
                     inputs = processor(image, return_tensors="pt", **prompt).to(device)
-                    result = sam(**inputs, multimask_output=(mode == "auto"))
+                    if image_embeddings is None:
+                        image_embeddings = sam.get_image_embeddings(inputs["pixel_values"])
+                    # Encode each image once; reuse its embedding for all prompts.
+                    model_inputs = {key: inputs[key] for key in ("input_points", "input_labels", "input_boxes")
+                                    if key in inputs}
+                    result = sam(image_embeddings=image_embeddings, **model_inputs,
+                                 multimask_output=(mode == "auto"))
                     candidates = processor.image_processor.post_process_masks(
                         result.pred_masks.cpu(), inputs["original_sizes"].cpu(),
                         inputs["reshaped_input_sizes"].cpu(), binarize=False)[0].reshape(-1, height, width)
@@ -95,6 +106,17 @@ def main(cfg: DictConfig):
         result["unet_baseline"] = baseline_metric.compute()
     (output / "metrics.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result, indent=2))
+    logger = instantiate(cfg.logger, run_config=OmegaConf.to_container(cfg, resolve=True), _recursive_=False)
+    try:
+        metrics = {f"test/{key}": value for key, value in result["sam"].items()}
+        metrics["test/threshold"] = 0.5
+        if "unet_baseline" in result:
+            metrics.update({f"unet_baseline/{key}": value
+                            for key, value in result["unet_baseline"].items()})
+        logger.log_metrics(metrics)
+        logger.log_summary(metrics)
+    finally:
+        logger.finish()
 
 
 if __name__ == "__main__":
