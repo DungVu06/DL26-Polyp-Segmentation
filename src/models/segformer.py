@@ -24,6 +24,7 @@ class SegFormer(nn.Module):
         decoder_stages: Sequence[int] | None = None,
         freeze_encoder_stages: Sequence[int] | None = None,
         drop_path_rate: float | None = None,
+        classifier_dropout_prob: float | None = None,
         **kwargs,
     ) -> None:
         super().__init__()
@@ -40,22 +41,24 @@ class SegFormer(nn.Module):
                 "Please run: pip install transformers"
             ) from error
 
+        config_overrides = {
+            field: value
+            for field, value in {
+                "drop_path_rate": drop_path_rate,
+                "classifier_dropout_prob": classifier_dropout_prob,
+            }.items()
+            if value is not None
+        }
         if pretrained:
-            pretrained_kwargs: dict[str, object] = {
-                "num_labels": out_channels,
-                "ignore_mismatched_sizes": True,
-            }
-            if drop_path_rate is not None:
-                pretrained_kwargs["drop_path_rate"] = drop_path_rate
             self.model = SegformerForSemanticSegmentation.from_pretrained(
                 model_name,
-                **pretrained_kwargs,
+                num_labels=out_channels,
+                ignore_mismatched_sizes=True,
+                **config_overrides,
             )
         else:
-            config = SegformerConfig.from_pretrained(model_name)
+            config = SegformerConfig.from_pretrained(model_name, **config_overrides)
             config.num_labels = out_channels
-            if drop_path_rate is not None:
-                config.drop_path_rate = drop_path_rate
             self.model = SegformerForSemanticSegmentation(config)
 
         if decoder_stages is not None:
