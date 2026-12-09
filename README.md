@@ -14,6 +14,31 @@ Dự án dùng thư viện chính là PyTorch để xây dựng và huấn luy�
 | Nguyễn Quang Trường | 24022479 | 32% |
 | Vũ Hoàng Dũng | 24022303 | 34% |
 
+## Cấu trúc thư mục
+
+```text
+.
+├── configs/                    # Cấu hình Hydra cho dữ liệu, mô hình, loss và huấn luyện
+│   └── config.yaml             # Cấu hình mặc định cho từng nhóm
+├── src/
+│   ├── data/                   # Dataset Kvasir-SEG và biến đổi ảnh, mask
+│   ├── models/                 # U-Net, TransUNet và SegFormer
+│   ├── losses/                 # Các hàm loss phân đoạn
+│   ├── training/               # Vòng lặp train/validation, checkpoint, EMA và scheduler
+│   └── utils/                  # Metric, seed và logger W&B
+├── kaggle/
+│   ├── btl-dl.ipynb             # Notebook train và test trên Kaggle
+│   └── kernel-metadata.json    # Cấu hình notebook cho Kaggle CLI
+├── kvasir-seg.json              # Danh sách ảnh của các tập train, validation và test
+├── test_env.py                  # Kiểm tra dữ liệu, forward pass và loss trên một batch
+├── train.py                     # Huấn luyện và lưu checkpoint
+├── evaluate.py                  # Đánh giá checkpoint và xuất mask dự đoán
+├── eval_sam_auto.py             # Đánh giá SAM ở chế độ tự động hoặc dùng box từ U-Net
+├── export_test.py               # Xuất dự đoán và metric theo từng ảnh test
+├── visualize_test.py            # Hiển thị mask dự đoán và mask chuẩn
+├── demo.py                      # Giao diện Streamlit xem kết quả đã xuất
+└── requirements.txt             # Thư viện Python cho môi trường local
+```
 
 ## Tra cứu thực nghiệm
 
@@ -22,7 +47,9 @@ Dự án dùng thư viện chính là PyTorch để xây dựng và huấn luy�
 | [Project W&B của Nhóm 8 (chỉ xem)](https://forge.coreweave.com/wandb/DL_team_8/polyp-segmentation) | Cấu hình, lịch sử train/validation và kết quả của từng run. |
 | [Bảng tổng hợp thực nghiệm](https://docs.google.com/spreadsheets/d/1mXF1I_niKJG-urhLO4s_fpYrDncpNuXm5sXGgYIopqI/edit?usp=sharing) | Mã thực nghiệm, cấu hình, threshold và kết quả test để đối chiếu. |
 
-Tra mã ở cột **exp code** trong sheet rồi tìm tên tương ứng trên W&B. Ví dụ mã `st23` có run train `segformer_st23_train` và run test `segformer_st23_test`. Để chạy lại, lấy tham số từ bảng tra cứu thực nghiệm để chạy hydra CLI, những tham số không được nhắc tới trong bảng tra cứu nghĩa là dùng tham số mặc định.
+Tra mã ở cột **exp code** trong sheet rồi tìm tên tương ứng trên W&B. Ví dụ mã `st23` có run train `segformer_st23_train` và run test `segformer_st23_test`.
+
+Để chạy lại, truyền các giá trị trong bảng qua Hydra CLI. Các tham số còn lại dùng giá trị mặc định của cấu hình đã chọn. Tên nhóm và tên tham số nằm trong [`configs/`](configs/), với các nhóm như `dataset/`, `model/`, `loss/`, `optimizer/`, `scheduler/` và `trainer/`. Chọn file YAML bằng cú pháp `nhóm=tên_file`, ví dụ `model=segformer` chọn `configs/model/segformer.yaml`. Đổi giá trị bên trong bằng cú pháp `nhóm.tham_số=giá_trị`, ví dụ `model.model_name=nvidia/mit-b4` hoặc `optimizer.lr=0.0001`.
 
 ## Dữ liệu
 
