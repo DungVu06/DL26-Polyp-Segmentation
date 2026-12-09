@@ -67,6 +67,6 @@ kaggle
 
 tmp.txt
 
-analyze_runs.ipynb
+*.ipynb
 
-dl-uet-polyp.ipynb
+output/
