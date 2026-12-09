@@ -16,7 +16,7 @@ from src.utils.seed import seed_everything
 def _extract_prompt(gt_mask: np.ndarray, mode: str) -> dict[str, object] | None:
     """Chuyển đổi mask nhị phân thành định dạng prompt (box hoặc point) cho SAM."""
     # Tìm tọa độ các pixel thuộc vật thể (foreground > 0.5)
-    ys, xs = np.where(gt_mask > 0.5)
+    ys, xs = np.where(gt_mask)
     
     if len(xs) == 0:
         return None
