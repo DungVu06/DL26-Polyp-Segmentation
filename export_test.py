@@ -52,7 +52,7 @@ def main():
     if len(data.splits['test']) != 100:
         raise ValueError(f"Expected 100 test images, got {len(data.splits['test'])}")
     output = Path(args.output)
-    for sub in ['figures', 'predictions', 'error_masks']:
+    for sub in ['figures', 'predictions', 'error_masks', 'probabilities']:
         (output/sub).mkdir(parents=True, exist_ok=True)
     colors = {'TP': (40, 220, 100), 'FP': (255, 0, 255), 'FN': (30, 150, 255)}
     rows = []
@@ -60,7 +60,8 @@ def main():
         for images, masks, names in tqdm(data.test_dataloader(), total=100):
             logits = model(images.to(device))
             assert logits.shape == masks.shape and torch.isfinite(logits).all()
-            pred = (torch.sigmoid(logits)[0,0].cpu().numpy() >= args.threshold)
+            probability = torch.sigmoid(logits)[0,0].cpu().numpy()
+            pred = probability >= args.threshold
             gt = masks[0,0].numpy() > .5
             tp, fp, fn, tn = pred & gt, pred & ~gt, ~pred & gt, ~pred & ~gt
             counts = {key: int(value.sum()) for key,value in [('TP',tp),('FP',fp),('FN',fn),('TN',tn)]}
@@ -69,6 +70,8 @@ def main():
             name=names[0]; stem=Path(name).stem
             raw=cv2.imdecode(np.fromfile(data.dataset_root/'images'/name,dtype=np.uint8),cv2.IMREAD_COLOR)
             image=cv2.cvtColor(cv2.resize(raw,(gt.shape[1],gt.shape[0])),cv2.COLOR_BGR2RGB)
+            np.savez_compressed(output/'probabilities'/f'{stem}.npz',
+                                probability=probability, image=image, ground_truth=gt)
             error=np.zeros_like(image)
             for key,region in [('TP',tp),('FP',fp),('FN',fn)]: error[region]=colors[key]
             gt_overlay=image.copy()

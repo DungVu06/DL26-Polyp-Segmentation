@@ -9,10 +9,18 @@ from hydra.utils import instantiate
 from omegaconf import DictConfig, OmegaConf
 from transformers import SamModel, SamProcessor
 
-from eval_sam import _extract_prompt
 from src.utils.metrics import BinarySegmentationMetrics
 from src.utils.seed import seed_everything
 
+def _extract_prompt(gt_mask: np.ndarray, mode: str) -> dict[str, object] | None:
+    ys, xs = np.where(gt_mask > 0.5)
+    if len(xs) == 0:
+        return None
+    if mode == "box":
+        return {"input_boxes": [[[int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())]]]}
+    if mode == "point":
+        return {"input_points": [[[int(xs.mean()), int(ys.mean())]]], "input_labels": [[1]]}
+    raise ValueError(f"Unsupported prompt_mode: {mode}. Expected 'box' or 'point'.")
 
 @hydra.main(version_base="1.3", config_path="configs", config_name="config")
 def main(cfg: DictConfig):
