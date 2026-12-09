@@ -63,10 +63,6 @@ experiments
 archive
 kvasir-seg-notebook.ipynb
 
-kaggle
-
 tmp.txt
-
-*.ipynb
 
 output/

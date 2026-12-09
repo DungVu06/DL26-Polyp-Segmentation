@@ -30,7 +30,7 @@ def score(pred, gt):
 st.set_page_config(page_title='SegFormer · Test explorer', layout='wide')
 st.title('SegFormer B4 · Test explorer')
 st.caption('Khám phá kết quả từng ảnh • TP xanh lá / FP tím hồng / FN xanh dương')
-folder = Path(st.sidebar.text_input('Folder kết quả', str(ROOT/'outputs/b4-st23-ema-test'), key='folder'))
+folder = Path(st.sidebar.text_input('Folder kết quả', str('outputs/b4-st23-ema-test'), key='folder'))
 if not (folder/'per-image.csv').is_file():
     st.info('Chọn folder có per-image.csv và metrics.json.'); st.stop()
 stamp = ((folder/'per-image.csv').stat().st_mtime_ns,

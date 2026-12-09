@@ -80,19 +80,30 @@ def build_eval_transform(image_size: int | Sequence[int] = (224, 224)) -> A.Comp
 # ==========================================
 # 2. SEGFORMER
 # ==========================================
-def build_segformer_train_transform(image_size: int | Sequence[int] = (512, 512)) -> A.Compose:
+def build_segformer_train_transform(
+    image_size: int | Sequence[int] = (512, 512),
+    anisotropic_scale: bool = False,
+) -> A.Compose:
     height, width = _height_width(image_size)
+    scale_range = (0.9, 1.1)
+    if anisotropic_scale:
+        scale = {"x": scale_range, "y": scale_range}
+    else:
+        scale = scale_range
+
     return A.Compose(
         [
             A.Resize(height, width),
             A.HorizontalFlip(p=0.5),
             A.VerticalFlip(p=0.5),
             A.RandomRotate90(p=0.5),
-            A.ShiftScaleRotate(
-                shift_limit=0.0625,
-                scale_limit=0.1,
-                rotate_limit=30,
+            A.Affine(
+                scale=scale,
+                keep_ratio=not anisotropic_scale,
+                translate_percent=(-0.0625, 0.0625),
+                rotate=(-30, 30),
                 border_mode=cv2.BORDER_CONSTANT,
+                mask_interpolation=cv2.INTER_NEAREST,
                 p=0.5,
             ),
             A.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.1, p=0.5),
