@@ -71,9 +71,14 @@ def main():
             image=cv2.cvtColor(cv2.resize(raw,(gt.shape[1],gt.shape[0])),cv2.COLOR_BGR2RGB)
             error=np.zeros_like(image)
             for key,region in [('TP',tp),('FP',fp),('FN',fn)]: error[region]=colors[key]
-            fig,axes=plt.subplots(1,4,figsize=(14,4))
-            for ax,panel,title in zip(axes,[image,gt,pred,error],['Image','Ground truth','Prediction','TP / FP / FN']):
-                ax.imshow(panel,cmap='gray',interpolation='nearest');ax.set_title(title);ax.axis('off')
+            gt_overlay=image.copy()
+            gt_overlay[gt]=(image[gt]*.35+np.array(colors['TP'])*.65).astype(np.uint8)
+            error_overlay=image.copy()
+            foreground=tp | fp | fn
+            error_overlay[foreground]=(image[foreground]*.15+error[foreground]*.85).astype(np.uint8)
+            fig,axes=plt.subplots(1,3,figsize=(12,4))
+            for ax,panel,title in zip(axes,[image,gt_overlay,error_overlay],['Image','Ground truth overlay','TP / FP / FN overlay']):
+                ax.imshow(panel,interpolation='nearest');ax.set_title(title);ax.axis('off')
             fig.suptitle(f'{stem} | Dice {dice:.5f} | IoU {iou:.5f}',fontsize=13)
             fig.legend(handles=[Patch(color=np.array(c)/255,label=k) for k,c in colors.items()],loc='lower center',ncol=3)
             fig.tight_layout(rect=(0,.07,1,.92));fig.savefig(output/'figures'/f'{stem}.png',dpi=160);plt.close(fig)
