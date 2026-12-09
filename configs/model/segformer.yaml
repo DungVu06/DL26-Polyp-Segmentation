@@ -7,3 +7,4 @@ pretrained: true
 decoder_stages: null
 freeze_encoder_stages: null
 drop_path_rate: null
+classifier_dropout_prob: null

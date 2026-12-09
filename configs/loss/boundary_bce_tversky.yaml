@@ -1,0 +1,15 @@
+_target_: src.losses.segmentation.WeightedSumLoss
+name: boundary_bce_tversky
+losses:
+  bce:
+    _target_: src.losses.segmentation.BoundaryWeightedBCELoss
+    band_radius: 5
+    boundary_weight: 2.0
+  tversky:
+    _target_: src.losses.segmentation.TverskyLoss
+    alpha: 0.3
+    beta: 0.7
+    smooth: 1.0
+weights:
+  bce: 1.0
+  tversky: 1.0
