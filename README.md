@@ -1,147 +1,130 @@
-# Polyp Segmentation — trạng thái hiện tại
+# Phân đoạn polyp trên ảnh nội soi
 
-Repository này là base code cho bài tập lớn Học sâu về phân đoạn polyp trên Kvasir-SEG. Hiện tại framework train/evaluate đã có và model demo là TransUNet tự cài bằng PyTorch. Các model còn lại của nhóm, như U-Net baseline, U-Net pretrained encoder hoặc SegFormer, **chưa được thêm**.
+**Nhóm 8 · Bài tập lớn Học sâu · Đề tài 02 — Phân đoạn ảnh y tế**
 
-Notebook `dl-uet-polyp.ipynb` chỉ là bản demo ban đầu trên Kaggle, không phải entrypoint chính. Mọi thí nghiệm tiếp theo nên đi qua `train.py` và config Hydra.
+Dự án dùng thư viện chính là PyTorch để xây dựng và huấn luyện U-Net, TransUNet và SegFormer trên bộ ảnh nội soi Kvasir-SEG. Đầu vào là ảnh RGB, đầu ra là mask nhị phân đánh dấu từng pixel thuộc vùng polyp. Ba họ mô hình dùng chung quy trình huấn luyện và cùng cách chia tập train, validation và test.
 
-## Hiện đã có
+`train.py` lưu checkpoint theo chỉ số theo dõi trên validation. `evaluate.py` nạp checkpoint, có thể chọn ngưỡng dự đoán trên validation rồi tính Dice, IoU và xuất mask PNG trên tập test. Hydra cho phép đổi mô hình, tiền xử lý ảnh, loss, optimizer và scheduler từ [`configs/`](configs/) hoặc bằng tham số dòng lệnh.
 
-- Kvasir-SEG được tải bằng `kagglehub.dataset_download("datnd004/kvasir-seg")` nếu chưa truyền data root local.
-- Data split cố định trong `kvasir-seg.json`: 800 train, 100 validation, 100 test.
-- Pipeline train/validation/test, checkpoint theo validation IoU, early stopping, AMP CUDA, prediction export.
-- Loss config: BCE, Dice, BCE + Dice, Focal, Tversky, Focal-Tversky.
-- Optimizer: AdamW, SGD. Scheduler: ReduceLROnPlateau, cosine annealing, none.
-- W&B logger ở offline mode mặc định; đổi sang online bằng biến môi trường `WANDB_MODE`.
-- TransUNet tại `src/models/transunet.py` là model duy nhất đã có config sẵn.
+## Đóng góp
 
-Chưa có kết quả train, checkpoint, test suite hoặc model baseline nào trong repo.
+| Thành viên | MSSV | Tỷ lệ |
+| --- | --- | ---: |
+| Nguyễn Danh Đạt | 24022285 | 34% |
+| Nguyễn Quang Trường | 24022479 | 32% |
+| Vũ Hoàng Dũng | 24022303 | 34% |
 
-## Cấu trúc đang dùng
+
+## Tra cứu thực nghiệm
+
+| Nơi xem | Nội dung |
+| --- | --- |
+| [Project W&B của Nhóm 8 (chỉ xem)](https://forge.coreweave.com/wandb/DL_team_8/polyp-segmentation) | Cấu hình, lịch sử train/validation và kết quả của từng run. |
+| [Bảng tổng hợp thực nghiệm](https://docs.google.com/spreadsheets/d/1mXF1I_niKJG-urhLO4s_fpYrDncpNuXm5sXGgYIopqI/edit?usp=sharing) | Mã thực nghiệm, cấu hình, threshold và kết quả test để đối chiếu. |
+
+Tra mã ở cột **exp code** trong sheet rồi tìm tên tương ứng trên W&B. Ví dụ mã `st23` có run train `segformer_st23_train` và run test `segformer_st23_test`. Để chạy lại, lấy tham số từ bảng tra cứu thực nghiệm để chạy hydra CLI, những tham số không được nhắc tới trong bảng tra cứu nghĩa là dùng tham số mặc định.
+
+## Dữ liệu
+
+Dùng bản Kvasir-SEG [`datnd004/kvasir-seg`](https://www.kaggle.com/datasets/datnd004/kvasir-seg). Repo đọc danh sách tên ảnh của từng tập từ [`kvasir-seg.json`](kvasir-seg.json). Bộ chia cố định này gồm 1.000 cặp ảnh và mask, mỗi tên ảnh chỉ thuộc một tập. Các run dùng lại danh sách đó khi tải dữ liệu.
+
+| Tập | Số cặp ảnh và mask | Vai trò |
+| --- | ---: | --- |
+| Train | 800 | Cập nhật trọng số mô hình. |
+| Validation | 100 | Chọn checkpoint và chọn ngưỡng dự đoán khi bật `evaluation.tune_threshold=true`. |
+| Test | 100 | Tính Dice và IoU của checkpoint đã chọn. |
+
+Ảnh và mask của mỗi mẫu có cùng tên file.
 
 ```text
-configs/
-  dataset/kvasir.yaml       Data module, KaggleHub, transform factories
-  model/transunet.yaml      Model mặc định
-  loss/*.yaml               Chọn loss
-  optimizer/*.yaml          Chọn optimizer
-  scheduler/*.yaml          Chọn scheduler
-  logger/*.yaml             W&B hoặc none
-  trainer/default.yaml      Training loop options
-  config.yaml               File compose tất cả config group
-src/
-  data/                     Dataset và transforms
-  losses/                   Loss implementations
-  models/                   Model implementations
-  training/                 Trainer và scheduler factories
-  utils/                    Metrics, seed, W&B adapter
-train.py                    Train entrypoint
-evaluate.py                 Test entrypoint
-test_env.py                 Kiểm tra data/model/loss một batch
-kvasir-seg.json            Split chuẩn của nhóm
+Kvasir-SEG/
+├── images/
+└── masks/
 ```
 
-## Cài môi trường
+## Chạy trên Kaggle
 
-Tạo môi trường Python, cài PyTorch đúng bản CPU/GPU của máy từ [PyTorch](https://pytorch.org/get-started/locally/), rồi cài các dependency còn lại:
+1. Import [`kaggle/btl-dl.ipynb`](kaggle/btl-dl.ipynb) vào Kaggle. Trong **Settings**, chọn **Accelerator → GPU** và bật **Internet** để tải repo và pretrained weights. Dùng bản PyTorch có sẵn trên Kaggle.
+2. Trong **Add Input**, thêm dataset `datnd004/kvasir-seg`. Nếu đường dẫn trong mục **Input** khác đường dẫn mặc định của notebook, cập nhật `DATA_DIR`.
+3. Nếu chỉ muốn chạy thử, giữ cấu hình có sẵn. Để chạy lại một thực nghiệm, tra mã trong bảng tổng hợp, mở **Config** của run tương ứng trên W&B rồi sửa các tham số trong lệnh `train.py`. Khi chạy `evaluate.py`, dùng cùng kiến trúc, kích thước ảnh và eval transform, rồi trỏ `evaluation.checkpoint_path` tới checkpoint vừa train. Dòng `loss_name, run_id, ema_decay` chỉ dùng để chọn giữa các cấu hình SegFormer B4 đã soạn sẵn trong notebook.
 
-```powershell
-pip install -r requirements.txt
-```
+### Cấu hình W&B
 
-Nếu dùng W&B online, đăng nhập một lần:
+Dùng cùng cấu hình Hydra cho `train.py` và `evaluate.py`.
 
-```powershell
-wandb login
-```
+- **Tắt W&B** bằng `logger=none`. Trên Kaggle, bỏ đoạn đăng nhập W&B và dòng `logger.group=$model_name` trong cả hai lệnh.
+- **Bật W&B** bằng `logger=wandb logger.mode=online logger.entity=TEN_ENTITY project.name=TEN_PROJECT`. Thay `TEN_ENTITY` và `TEN_PROJECT` bằng workspace và project của bạn. Lưu API key trong Kaggle Secrets với tên `WANDB_API_KEY` và cấp quyền cho notebook. Nếu chạy local, đăng nhập bằng `wandb login`.
 
-## Kiểm tra trước khi train
+## Chạy local
 
-Lệnh này tải/tìm dataset, kiểm tra split, tạo một batch, khởi tạo model và chạy một forward pass:
-
-```powershell
-python test_env.py
-```
-
-Nếu dataset đã có sẵn trên máy, truyền thư mục chứa `images/` và `masks/`:
-
-```powershell
-python test_env.py dataset.root_dir='D:/data/Kvasir-SEG'
-```
-
-## Train
-
-Train bằng config mặc định: TransUNet + BCE/Dice + AdamW + ReduceLROnPlateau.
-
-```powershell
-python train.py
-```
-
-Một số override Hydra hữu ích:
-
-```powershell
-python train.py dataset.batch_size=4 dataset.image_size=[256,256] model.input_size=256
-python train.py loss=focal_tversky scheduler=cosine optimizer=sgd
-$env:WANDB_MODE='online'; python train.py
-python train.py logger=none trainer.device=cpu
-```
-
-Checkpoint tốt nhất được lưu ở `outputs/checkpoints/<run_name>/best.ckpt`. Mọi quyết định chọn checkpoint đều theo validation metric, không theo test metric.
-
-## Evaluate
-
-Đánh giá checkpoint mới nhất trên test split cố định và lưu prediction mask PNG:
-
-```powershell
-python evaluate.py
-```
-
-Để dùng checkpoint khác hoặc không lưu prediction masks:
-
-```powershell
-python evaluate.py evaluation.checkpoint_path='outputs/checkpoints/<run_name>/best.ckpt' evaluation.save_predictions=false
-```
-
-## Cách thêm model
-
-### Hai biến thể TransUNet pretrained
-
-`model=transunet_resnet34` dùng encoder ResNet-34 ImageNet pretrained từ torchvision; Transformer và decoder khởi tạo mới. Cài `torchvision` tương thích với bản PyTorch đang dùng. Có thể đặt `model.pretrained=false` để chạy cùng kiến trúc từ đầu.
-
-`model=transunet_official` tự clone [source chính thức](https://github.com/Beckschen/TransUNet) và tải weights R50–ViT-B/16 từ [bản mirror Hugging Face](https://huggingface.co/ccf92/ViT_IQA_Model/blob/main/R50%2BViT-B_16.npz) khi chưa có file, sau đó kiểm tra SHA-256. Cần `git`, `huggingface-hub`, `ml-collections`, `scipy` và Internet cho lần đầu. Truyền `model.source_dir=... model.weights_path=... model.download=false` để dùng file đã có. Transformer và hybrid encoder nạp weights, decoder segmentation khởi tạo mới.
-
-Ví dụ chọn một trong bảy loss hiện có:
+### Cài môi trường
 
 ```bash
-python train.py model=transunet_resnet34 loss=bce_dice project.run_id=resnet_bce_dice
-python train.py model=transunet_official loss=bce_dice project.run_id=official_bce_dice
+git clone https://github.com/DungVu06/DL26-Polyp-Segmentation.git
+cd DL26-Polyp-Segmentation
+python -m venv .venv
 ```
 
-Khi evaluate, truyền cùng model, loss, run_id và đường dẫn source/weights đã dùng lúc train. Hai model mặc định dùng ảnh 224×224; nếu đổi kích thước thì đồng bộ `dataset.image_size` và `model.input_size`.
+Kích hoạt môi trường bằng lệnh tương ứng.
 
-Mỗi model mới cần đúng hai phần:
+- PowerShell trên Windows dùng `.\.venv\Scripts\Activate.ps1`.
+- Bash trên Linux hoặc macOS dùng `source .venv/bin/activate`.
 
-1. Tạo class `torch.nn.Module` trong `src/models/`. Input là `[B, 3, H, W]`, output là binary logits `[B, 1, H, W]`.
-2. Tạo YAML cùng tên trong `configs/model/`, ví dụ:
-
-```yaml
-_target_: src.models.unet.UNet
-name: unet
-in_channels: 3
-out_channels: 1
-base_channels: 32
+```bash
+python -m pip install -r requirements.txt
 ```
 
-Sau đó train bằng:
+Nếu chạy bằng GPU NVIDIA và môi trường đang có các gói PyTorch bản CPU, gỡ `torch` và `torchvision` trong môi trường vừa kích hoạt, rồi cài lại cả hai bằng lệnh **Pip + CUDA** phù hợp với hệ điều hành và driver. [Bộ chọn cài đặt PyTorch](https://pytorch.org/get-started/locally/)
 
-```powershell
-python train.py model=unet
+```bash
+python -m pip uninstall -y torch torchvision
 ```
 
-Không sửa `train.py` hay trainer để chọn model. Hydra dùng `_target_` để khởi tạo model/loss/data module/logger; optimizer, scheduler và transform dùng `_partial_` để trainer truyền dependency runtime vào factory.
+Sau khi cài bản CUDA, kiểm tra phiên bản CUDA và tên GPU.
 
-## Quy ước làm việc
+```bash
+pip3 install torch torchvision --index-url https://download.pytorch.org/whl/cu132
+```
 
-- Không đổi `kvasir-seg.json` nếu chưa thống nhất với cả nhóm.
-- Không chọn hyperparameter/checkpoint theo test score.
-- Không commit `dataset/`, `outputs/`, `wandb/` hoặc checkpoint; chúng đã được ignore.
-- Mỗi run cần lưu config, validation metric tốt nhất, test metric cuối cùng và ảnh dự đoán để dùng cho báo cáo.
+### Kiểm tra dữ liệu, train và test
+
+Chạy từ thư mục gốc của repo. KaggleHub tự tải dataset ở lần đầu. Nếu đã có dữ liệu, thêm `'dataset.root_dir=/duong/dan/Kvasir-SEG' dataset.download=false` vào cả ba lệnh dưới đây và sửa đường dẫn theo máy.
+
+```bash
+python test_env.py \
+    dataset.batch_size=1 \
+    dataset.num_workers=0
+
+python train.py \
+    model=transunet \
+    loss=bce_dice \
+    optimizer=adamw \
+    scheduler=plateau \
+    project.run_id=local01 \
+    trainer.device=cuda \
+    logger=none
+
+python evaluate.py \
+    model=transunet \
+    loss=bce_dice \
+    project.run_id=local01 \
+    project.mode=test \
+    trainer.device=cuda \
+    logger=none \
+    evaluation.checkpoint_path=outputs/checkpoints/transunet_local01/best.ckpt \
+    evaluation.tune_threshold=true
+```
+
+`test_env.py` đọc một batch và kiểm tra forward pass. Nếu chạy trên CPU, dùng `trainer.device=cpu` trong lệnh train và evaluate. Nếu muốn log online, chạy `wandb login` rồi thay `logger=none` ở cả hai lệnh bằng `logger=wandb logger.mode=online logger.entity=<entity-cua-ban>`.
+
+Khi đổi mô hình, truyền cùng cấu hình mô hình và preprocessing cho cả train và test. Ví dụ, chọn SegFormer B4 bằng `model=segformer model.model_name=nvidia/mit-b4`. Xem các tham số của dataset, model, loss, optimizer, scheduler và trainer trong [`configs/`](configs/).
+
+### Vị trí đầu ra
+
+| Tệp hoặc thư mục | Nội dung |
+| --- | --- |
+| `outputs/hydra/<run_name>/.hydra/` | Cấu hình và CLI override của lần chạy. |
+| `outputs/checkpoints/<model>_<run_id>/best.ckpt` | Checkpoint được chọn trên validation. Với EMA, chỉ định `best-ema.ckpt` khi gọi `evaluate.py` nếu muốn test trọng số EMA. |
+| `outputs/predictions/<model>_<run_id>_test/` | Mask PNG xuất từ `evaluate.py` với `project.mode=test`. |
+
+`evaluation.tune_threshold=true` chọn threshold theo Dice trên validation rồi dùng threshold đó để tính Dice và IoU trên test. Khi bỏ override này, ngưỡng mặc định là `0.5`.
