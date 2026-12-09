@@ -27,7 +27,7 @@ def score(pred, gt):
     tp = int((pred & gt).sum()); fp = int((pred & ~gt).sum()); fn = int((~pred & gt).sum())
     return dict(TP=tp, FP=fp, FN=fn, dice=(2*tp+1e-7)/(2*tp+fp+fn+1e-7), iou=(tp+1e-7)/(tp+fp+fn+1e-7))
 
-st.set_page_config(page_title='SegFormer B4 · Test explorer', layout='wide')
+st.set_page_config(page_title='SegFormer · Test explorer', layout='wide')
 st.title('SegFormer B4 · Test explorer')
 st.caption('Khám phá kết quả từng ảnh • TP xanh lá / FP tím hồng / FN xanh dương')
 folder = Path(st.sidebar.text_input('Folder kết quả', str(ROOT/'outputs/b4-st23-ema-test'), key='folder'))
@@ -78,5 +78,28 @@ else:
     else: st.warning('Không tìm thấy hình đã xuất cho ảnh này.')
     st.caption('Độ đậm overlay cố định trong ảnh đã lưu; điều khiển overlay dùng khi có dữ liệu xác suất.')
 st.divider()
+show_gallery = st.sidebar.checkbox('Hiển thị bộ ảnh sau lọc', key='show_gallery')
+limit = st.sidebar.number_input('Số ảnh hiển thị tối đa', min_value=1, max_value=max(1,len(records)), value=min(6,len(records)), step=1, key='image_limit')
+if show_gallery:
+    st.subheader(f'Bộ ảnh sau lọc · {min(int(limit),len(filtered))}/{len(filtered)} ảnh')
+    st.caption('Giới hạn chỉ áp dụng phần visualize; metric toàn test và danh sách số liệu giữ nguyên.')
+    for record in filtered[:int(limit)]:
+        filename = record['filename']
+        st.markdown(f"**{filename} · Dice {record['dice']:.5f} · IoU {record['iou']:.5f}**")
+        if dynamic:
+            item = bundles[filename]
+            rgb = item['image']; target = item['ground_truth'].astype(bool)
+            prediction = item['probability'] >= threshold
+            truth_overlay = rgb.copy()
+            truth_overlay[target] = (rgb[target]*(1-alpha)+COLORS['TP']*alpha).astype(np.uint8)
+            errors = rgb.copy()
+            for label, region in [('TP',prediction & target),('FP',prediction & ~target),('FN',~prediction & target)]:
+                errors[region] = (rgb[region]*(1-alpha)+COLORS[label]*alpha).astype(np.uint8)
+            for col,title,panel in zip(st.columns(3),['Ảnh gốc','Ground truth overlay','TP / FP / FN overlay'],[rgb,truth_overlay,errors]):
+                col.image(panel,caption=title,alt=f'{title} của {filename}',width='stretch')
+        else:
+            path = folder/'figures'/f'{Path(filename).stem}.png'
+            if path.is_file():
+                st.image(str(path),alt=f'Kết quả phân đoạn của {filename}',width='stretch')
 st.caption('Danh sách ảnh sau lọc')
 st.dataframe(filtered, hide_index=True, width='stretch')
