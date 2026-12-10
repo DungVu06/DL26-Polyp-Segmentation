@@ -10,9 +10,9 @@ Dự án dùng thư viện chính là PyTorch để xây dựng và huấn luy�
 
 | Thành viên | MSSV | Tỷ lệ |
 | --- | --- | ---: |
-| Nguyễn Danh Đạt | 24022285 | 34% |
-| Nguyễn Quang Trường | 24022479 | 32% |
-| Vũ Hoàng Dũng | 24022303 | 34% |
+| Nguyễn Danh Đạt | 24022285 | 35% |
+| Nguyễn Quang Trường | 24022479 | 30% |
+| Vũ Hoàng Dũng | 24022303 | 35% |
 
 ## Cấu trúc thư mục
 
