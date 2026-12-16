@@ -2,24 +2,33 @@
 
 **Nhóm 8 · Bài tập lớn Học sâu · Đề tài 02 — Phân đoạn ảnh y tế**
 
-Dự án dùng thư viện chính là PyTorch để xây dựng và huấn luyện U-Net, TransUNet và SegFormer trên bộ ảnh nội soi Kvasir-SEG. Đầu vào là ảnh RGB, đầu ra là mask nhị phân đánh dấu từng pixel thuộc vùng polyp. Ba họ mô hình dùng chung quy trình huấn luyện và cùng cách chia tập train, validation và test.
+Bài tập lớn dùng thư viện chính là PyTorch để xây dựng và huấn luyện U-Net, TransUNet và SegFormer trên bộ ảnh nội soi Kvasir-SEG. Đầu vào là ảnh RGB, đầu ra là mask nhị phân đánh dấu từng pixel thuộc vùng polyp. Ba họ mô hình dùng chung quy trình huấn luyện và cùng cách chia tập train, validation và test.
 
-`train.py` lưu checkpoint theo chỉ số theo dõi trên validation. `evaluate.py` nạp checkpoint, có thể chọn ngưỡng dự đoán trên validation rồi tính Dice, IoU và xuất mask PNG trên tập test. Hydra cho phép đổi mô hình, tiền xử lý ảnh, loss, optimizer và scheduler từ [`configs/`](configs/) hoặc bằng tham số dòng lệnh.
+## Tệp nộp kèm
+
+| Tệp | Nội dung |
+| --- | --- |
+| [Báo cáo cuối](Nhom08_DeTai02.pdf) | Phương pháp, thiết lập, kết quả và phân tích trên Kvasir-SEG. |
+| [Notebook tái lập 56 kết quả](eval_56_ckpts.ipynb) | Chạy đánh giá lại các checkpoint và xuất bảng Dice, IoU. |
+| [Slide thuyết trình](Nhom08_DeTai02_Slide.pdf) | Tóm tắt thiết lập, thí nghiệm và kết quả của Nhóm 8. |
 
 ## Đóng góp
 
-| Thành viên | MSSV | Tỷ lệ |
-| --- | --- | ---: |
-| Nguyễn Danh Đạt | 24022285 | 35% |
-| Nguyễn Quang Trường | 24022479 | 30% |
-| Vũ Hoàng Dũng | 24022303 | 35% |
+| Thành viên | MSSV | Công việc phụ trách | Tỷ lệ |
+| --- | --- | --- | ---: |
+| Nguyễn Danh Đạt | 24022285 | Thực nghiệm các biến thể TransUNet, tổng hợp kết quả của nhóm và viết báo cáo. | 35% |
+| Vũ Hoàng Dũng | 24022303 | Thực nghiệm các cấu hình SegFormer và đánh giá SAM ở hai chế độ zero-shot và dùng box từ dự đoán U-Net. | 35% |
+| Nguyễn Quang Trường | 24022479 | Thiết lập cấu hình baseline và thực nghiệm các cấu hình U-Net. | 30% |
 
 ## Cấu trúc thư mục
 
 ```text
 .
-├── configs/                    # Cấu hình Hydra cho dữ liệu, mô hình, loss và huấn luyện
-│   └── config.yaml             # Cấu hình mặc định cho từng nhóm
+├── Nhom08_DeTai02.pdf           # Báo cáo cuối của Nhóm 8
+├── Nhom08_DeTai02_Slide.pdf     # Slide thuyết trình
+├── eval_56_ckpts.ipynb          # Tái lập bảng Dice và IoU của 56 thực nghiệm
+├── configs/                    # Các nhóm cấu hình Hydra
+│   └── config.yaml             # Chọn cấu hình mặc định cho từng nhóm
 ├── src/
 │   ├── data/                   # Dataset Kvasir-SEG và biến đổi ảnh, mask
 │   ├── models/                 # U-Net, TransUNet và SegFormer
@@ -44,10 +53,11 @@ Dự án dùng thư viện chính là PyTorch để xây dựng và huấn luy�
 
 | Nơi xem | Nội dung |
 | --- | --- |
+| [Checkpoint trên Google Drive](https://drive.google.com/drive/folders/1eYx4Th59bUOHtsM1IhJCKlwVQBFoKbzJ?usp=sharing) | Trọng số và manifest cho 56 thực nghiệm. |
 | [Project W&B của Nhóm 8 (chỉ xem)](https://forge.coreweave.com/wandb/DL_team_8/polyp-segmentation) | Cấu hình, lịch sử train/validation và kết quả của từng run. |
 | [Bảng tổng hợp thực nghiệm](https://docs.google.com/spreadsheets/d/1mXF1I_niKJG-urhLO4s_fpYrDncpNuXm5sXGgYIopqI/edit?usp=sharing) | Mã thực nghiệm, cấu hình, threshold và kết quả test để đối chiếu. |
 
-Tra mã ở cột **exp code** trong sheet rồi tìm tên tương ứng trên W&B. Ví dụ mã `st23` có run train `segformer_st23_train` và run test `segformer_st23_test`.
+Tra mã ở cột **exp code** trong bảng tổng hợp thực nghiệm. rồi tìm tên tương ứng trên W&B. Ví dụ mã `st23` có run train `segformer_st23_train` và run test `segformer_st23_test`.
 
 Để chạy lại, truyền các giá trị trong bảng qua Hydra CLI. Các tham số còn lại dùng giá trị mặc định của cấu hình đã chọn. Tên nhóm và tên tham số nằm trong [`configs/`](configs/), với các nhóm như `dataset/`, `model/`, `loss/`, `optimizer/`, `scheduler/` và `trainer/`. Chọn file YAML bằng cú pháp `nhóm=tên_file`, ví dụ `model=segformer` chọn `configs/model/segformer.yaml`. Đổi giá trị bên trong bằng cú pháp `nhóm.tham_số=giá_trị`, ví dụ `model.model_name=nvidia/mit-b4` hoặc `optimizer.lr=0.0001`.
 
@@ -71,16 +81,16 @@ Kvasir-SEG/
 
 ## Chạy trên Kaggle
 
-1. Import [`kaggle/btl-dl.ipynb`](kaggle/btl-dl.ipynb) vào Kaggle. Trong **Settings**, chọn **Accelerator → GPU** và bật **Internet** để tải repo và pretrained weights. Dùng bản PyTorch có sẵn trên Kaggle.
+1. Import notebook [`kaggle/btl-dl.ipynb`](kaggle/btl-dl.ipynb) vào Kaggle. Trong **Settings**, chọn **Accelerator → GPU** và bật **Internet** để tải repo và pretrained weights. Dùng bản PyTorch có sẵn trên Kaggle.
 2. Trong **Add Input**, thêm dataset `datnd004/kvasir-seg`. Nếu đường dẫn trong mục **Input** khác đường dẫn mặc định của notebook, cập nhật `DATA_DIR`.
-3. Nếu chỉ muốn chạy thử, giữ cấu hình có sẵn. Để chạy lại một thực nghiệm, tra mã trong bảng tổng hợp, mở **Config** của run tương ứng trên W&B rồi sửa các tham số trong lệnh `train.py`. Khi chạy `evaluate.py`, dùng cùng kiến trúc, kích thước ảnh và eval transform, rồi trỏ `evaluation.checkpoint_path` tới checkpoint vừa train. Dòng `loss_name, run_id, ema_decay` chỉ dùng để chọn giữa các cấu hình SegFormer B4 đã soạn sẵn trong notebook.
+3. Để chạy lại thực nghiệm, tra mã thực nghiệm trong bảng tổng hợp rồi truyền các tham số tương ứng vào lệnh `train.py` qua Hydra CLI. Các tham số ngoài bảng dùng mặc định của cấu hình đã chọn. Khi chạy `evaluate.py`, dùng cùng kiến trúc và tiền xử lý ảnh, rồi trỏ `evaluation.checkpoint_path` tới checkpoint vừa train. Ví dụ chạy một luồng train/eval hoàn chỉnh nằm trong notebook [`kaggle/btl-dl.ipynb`](kaggle/btl-dl.ipynb)
 
 ### Cấu hình W&B
 
 Dùng cùng cấu hình Hydra cho `train.py` và `evaluate.py`.
 
 - **Tắt W&B** bằng `logger=none`. Trên Kaggle, bỏ đoạn đăng nhập W&B và dòng `logger.group=$model_name` trong cả hai lệnh.
-- **Bật W&B** bằng `logger=wandb logger.mode=online logger.entity=TEN_ENTITY project.name=TEN_PROJECT`. Thay `TEN_ENTITY` và `TEN_PROJECT` bằng workspace và project của bạn. Lưu API key trong Kaggle Secrets với tên `WANDB_API_KEY` và cấp quyền cho notebook. Nếu chạy local, đăng nhập bằng `wandb login`.
+- **Bật W&B** bằng `logger=wandb logger.mode=online logger.entity=TEN_ENTITY project.name=TEN_PROJECT`. Thay `TEN_ENTITY` và `TEN_PROJECT` bằng workspace và project riêng. Lưu API key trong Kaggle Secrets với tên `WANDB_API_KEY` và cấp quyền cho notebook. Nếu chạy local, đăng nhập bằng `wandb login`.
 
 ## Chạy local
 
@@ -101,13 +111,11 @@ Kích hoạt môi trường bằng lệnh tương ứng.
 python -m pip install -r requirements.txt
 ```
 
-Nếu chạy bằng GPU NVIDIA và môi trường đang có các gói PyTorch bản CPU, gỡ `torch` và `torchvision` trong môi trường vừa kích hoạt, rồi cài lại cả hai bằng lệnh **Pip + CUDA** phù hợp với hệ điều hành và driver. [Bộ chọn cài đặt PyTorch](https://pytorch.org/get-started/locally/)
+Nếu chạy bằng GPU NVIDIA, chạy lại 2 lệnh:
 
 ```bash
 python -m pip uninstall -y torch torchvision
 ```
-
-Sau khi cài bản CUDA, kiểm tra phiên bản CUDA và tên GPU.
 
 ```bash
 pip3 install torch torchvision --index-url https://download.pytorch.org/whl/cu132
@@ -142,7 +150,9 @@ python evaluate.py \
     evaluation.tune_threshold=true
 ```
 
-`test_env.py` đọc một batch và kiểm tra forward pass. Nếu chạy trên CPU, dùng `trainer.device=cpu` trong lệnh train và evaluate. Nếu muốn log online, chạy `wandb login` rồi thay `logger=none` ở cả hai lệnh bằng `logger=wandb logger.mode=online logger.entity=<entity-cua-ban>`.
+`evaluation.tune_threshold=true` chọn threshold theo Dice trên validation rồi dùng threshold đó để tính Dice và IoU trên test. Khi bỏ override này, ngưỡng mặc định là `0.5`.
+
+`test_env.py` đọc một batch và kiểm tra forward pass. Nếu chạy trên CPU, dùng `trainer.device=cpu` trong lệnh train và evaluate. Nếu muốn log online, chạy `wandb login` rồi thay `logger=none` ở cả hai lệnh thứ hai và thứ ba bằng `logger=wandb logger.mode=online logger.entity=<entity-cua-ban>`.
 
 Khi đổi mô hình, truyền cùng cấu hình mô hình và preprocessing cho cả train và test. Ví dụ, chọn SegFormer B4 bằng `model=segformer model.model_name=nvidia/mit-b4`. Xem các tham số của dataset, model, loss, optimizer, scheduler và trainer trong [`configs/`](configs/).
 
@@ -151,7 +161,5 @@ Khi đổi mô hình, truyền cùng cấu hình mô hình và preprocessing cho
 | Tệp hoặc thư mục | Nội dung |
 | --- | --- |
 | `outputs/hydra/<run_name>/.hydra/` | Cấu hình và CLI override của lần chạy. |
-| `outputs/checkpoints/<model>_<run_id>/best.ckpt` | Checkpoint được chọn trên validation. Với EMA, chỉ định `best-ema.ckpt` khi gọi `evaluate.py` nếu muốn test trọng số EMA. |
-| `outputs/predictions/<model>_<run_id>_test/` | Mask PNG xuất từ `evaluate.py` với `project.mode=test`. |
-
-`evaluation.tune_threshold=true` chọn threshold theo Dice trên validation rồi dùng threshold đó để tính Dice và IoU trên test. Khi bỏ override này, ngưỡng mặc định là `0.5`.
+| `outputs/checkpoints/<model>_<run_id>/best.ckpt` | Checkpoint được chọn trên validation. Với các thực nghiệm dùng EMA, chỉ định `best-ema.ckpt` khi gọi `evaluate.py` nếu muốn test trọng số EMA. |
+| `outputs/predictions/<model>_<run_id>_test/` | Mask PNG của 100 ảnh tập test xuất từ `evaluate.py` với `project.mode=test`. |
