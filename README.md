@@ -57,7 +57,7 @@ Bài tập lớn dùng thư viện chính là PyTorch để xây dựng và hu�
 | [Project W&B của Nhóm 8 (chỉ xem)](https://forge.coreweave.com/wandb/DL_team_8/polyp-segmentation) | Cấu hình, lịch sử train/validation và kết quả của từng run. |
 | [Bảng tổng hợp thực nghiệm](https://docs.google.com/spreadsheets/d/1mXF1I_niKJG-urhLO4s_fpYrDncpNuXm5sXGgYIopqI/edit?usp=sharing) | Mã thực nghiệm, cấu hình, threshold và kết quả test để đối chiếu. |
 
-Tra mã ở cột **exp code** trong bảng tổng hợp thực nghiệm. rồi tìm tên tương ứng trên W&B. Ví dụ mã `st23` có run train `segformer_st23_train` và run test `segformer_st23_test`.
+Tra mã ở cột **exp code** trong bảng tổng hợp thực nghiệm, rồi tìm tên tương ứng trên W&B. Ví dụ mã `st23` có run train `segformer_st23_train` và run test `segformer_st23_test`.
 
 Để chạy lại, truyền các giá trị trong bảng qua Hydra CLI. Các tham số còn lại dùng giá trị mặc định của cấu hình đã chọn. Tên nhóm và tên tham số nằm trong [`configs/`](configs/), với các nhóm như `dataset/`, `model/`, `loss/`, `optimizer/`, `scheduler/` và `trainer/`. Chọn file YAML bằng cú pháp `nhóm=tên_file`, ví dụ `model=segformer` chọn `configs/model/segformer.yaml`. Đổi giá trị bên trong bằng cú pháp `nhóm.tham_số=giá_trị`, ví dụ `model.model_name=nvidia/mit-b4` hoặc `optimizer.lr=0.0001`.
 
@@ -93,6 +93,8 @@ Dùng cùng cấu hình Hydra cho `train.py` và `evaluate.py`.
 - **Bật W&B** bằng `logger=wandb logger.mode=online logger.entity=TEN_ENTITY project.name=TEN_PROJECT`. Thay `TEN_ENTITY` và `TEN_PROJECT` bằng workspace và project riêng. Lưu API key trong Kaggle Secrets với tên `WANDB_API_KEY` và cấp quyền cho notebook. Nếu chạy local, đăng nhập bằng `wandb login`.
 
 ## Chạy local
+
+Các lệnh nhiều dòng bên dưới dùng dấu `\` của Bash. Trong PowerShell, viết lệnh trên một dòng hoặc thay dấu nối dòng bằng backtick. Trong cell Kaggle, thêm `!` trước lệnh shell; không thêm `!` khi chạy trong terminal.
 
 ### Cài môi trường
 
@@ -152,7 +154,7 @@ python evaluate.py \
 
 `evaluation.tune_threshold=true` chọn threshold theo Dice trên validation rồi dùng threshold đó để tính Dice và IoU trên test. Khi bỏ override này, ngưỡng mặc định là `0.5`.
 
-`test_env.py` đọc một batch và kiểm tra forward pass. Nếu chạy trên CPU, dùng `trainer.device=cpu` trong lệnh train và evaluate. Nếu muốn log online, chạy `wandb login` rồi thay `logger=none` ở cả hai lệnh thứ hai và thứ ba bằng `logger=wandb logger.mode=online logger.entity=<entity-cua-ban>`.
+`test_env.py` đọc một batch và kiểm tra forward pass. Nếu chạy trên CPU, dùng `trainer.device=cpu` trong lệnh train và evaluate. Nếu muốn log online, chạy `wandb login` rồi thay `logger=none` ở cả hai lệnh thứ hai và thứ ba bằng `logger=wandb logger.mode=online logger.entity=TEN_ENTITY project.name=TEN_PROJECT`, thay các tên viết hoa bằng workspace và project.
 
 Khi đổi mô hình, truyền cùng cấu hình mô hình và preprocessing cho cả train và test. Ví dụ, chọn SegFormer B4 bằng `model=segformer model.model_name=nvidia/mit-b4`. Xem các tham số của dataset, model, loss, optimizer, scheduler và trainer trong [`configs/`](configs/).
 
@@ -163,3 +165,67 @@ Khi đổi mô hình, truyền cùng cấu hình mô hình và preprocessing cho
 | `outputs/hydra/<run_name>/.hydra/` | Cấu hình và CLI override của lần chạy. |
 | `outputs/checkpoints/<model>_<run_id>/best.ckpt` | Checkpoint được chọn trên validation. Với các thực nghiệm dùng EMA, chỉ định `best-ema.ckpt` khi gọi `evaluate.py` nếu muốn test trọng số EMA. |
 | `outputs/predictions/<model>_<run_id>_test/` | Mask PNG của 100 ảnh tập test xuất từ `evaluate.py` với `project.mode=test`. |
+
+### Đánh giá SAM
+
+`eval_sam_auto.py` dùng SAM 1 ViT-B (`facebook/sam-vit-base`), giữ nguyên trọng số khi suy luận.
+
+**SAM auto:** tạo lưới điểm 8×8, sinh mask ứng viên và chọn mask có điểm chất lượng do SAM dự đoán cao nhất. Đây là zero-shot với prompt tự động; quy tắc chọn mask không bảo đảm chọn đúng polyp.
+
+```bash
+python eval_sam_auto.py \
+    +sam_mode=auto +sam_grid_size=8 +sam_threshold=0.5 \
+    dataset.batch_size=1 dataset.download=true \
+    project.run_id=sam-auto-grid8 project.mode=test project.seed=42 \
+    logger=none
+```
+
+**U-Net → SAM box:** dùng mask dự đoán của U-Net ở ngưỡng đã chọn để tạo box cho SAM. Script chấm cả U-Net baseline và kết quả sau SAM. SAM không học thêm.
+
+Đăng nhập `wandb login` bằng tài khoản có quyền đọc artifact trước khi chạy.
+
+```bash
+python eval_sam_auto.py \
+    +sam_mode=unet_box \
+    +unet_artifact=DL_team_8/polyp-segmentation/best-model-unet_resnet34-ut13:v16 \
+    +unet_threshold=0.5 +sam_threshold=0.5 \
+    dataset.batch_size=1 dataset.download=true \
+    project.run_id=unet-ut13-sam-box project.mode=test project.seed=42 \
+    logger=none
+```
+
+Nếu checkpoint đã có trên máy, thay `+unet_artifact=...` bằng `'+unet_checkpoint=/duong/dan/best.ckpt'`. Script khôi phục kiến trúc, kích thước ảnh và eval transform theo config checkpoint U-Net. Nếu dataset đã có, dùng `'dataset.root_dir=/duong/dan/Kvasir-SEG' dataset.download=false`.
+
+`+unet_threshold` điều khiển mask U-Net dùng tạo box; `+sam_threshold` điều khiển mask đầu ra SAM. Đây là đặt ngưỡng thủ công, chưa có bước tự động tune trên validation trong script này.
+
+Kết quả lưu tại `outputs/sam-auto/<run_id>/`: mask PNG từng ảnh và `metrics.json`. File JSON có Dice/IoU sau SAM; chế độ `unet_box` có thêm `unet_baseline`.
+
+### Chạy demo trực quan hóa
+
+Demo Streamlit đọc kết quả đã xuất, không cần chạy model lại khi xem ảnh. Chạy từ thư mục gốc repo:
+
+```bash
+python -m streamlit run demo.py
+```
+
+Mở địa chỉ local do terminal hiển thị (thường là `http://localhost:8501`). Mở sidebar bên trái nếu đang thu gọn và chọn **Folder kết quả**. Mặc định demo đọc `outputs/b4-st23-ema-test`.
+
+Folder kết quả cần có cấu trúc:
+
+```text
+outputs/b4-st23-ema-test/
+├── metrics.json
+├── per-image.csv
+├── figures/                 # Hình đã xuất cho từng ảnh
+└── probabilities/           # Một file <tên_ảnh>.npz cho mỗi dòng CSV
+```
+
+Mỗi file NPZ cần chứa `probability`, `ground_truth` và `image`, được tạo bởi `export_test.py`. Để xuất dữ liệu từ checkpoint B4 dùng trong demo, đăng nhập W&B và chạy:
+
+```bash
+python export_test.py --artifact DL_team_8/polyp-segmentation/best-model-segformer-st23-ema:v0 --output outputs/b4-st23-ema-test --threshold 0.5
+```
+
+Có thể chạy export trên Kaggle rồi tải folder kết quả về local. Không đưa dữ liệu hoặc checkpoint lớn vào Git. Nếu có dataset local, thêm `--data-root /duong/dan/Kvasir-SEG` vào lệnh export.
+
+Trong sidebar, dùng **Threshold phân đoạn**, **Khoảng Dice của ảnh**, thứ tự sắp xếp và tìm tên ảnh để khám phá kết quả. Bật **Hiển thị bộ ảnh sau lọc** rồi đặt **Số ảnh hiển thị tối đa** để giới hạn số ảnh visualize. Mỗi ảnh có Dice/IoU riêng cùng ảnh gốc, ground truth overlay và TP/FP/FN overlay (xanh lá/tím hồng/xanh dương).
