@@ -89,7 +89,7 @@ Kvasir-SEG/
 
 Dùng cùng cấu hình Hydra cho `train.py` và `evaluate.py`.
 
-- **Tắt W&B** bằng `logger=none`. Trên Kaggle, bỏ đoạn đăng nhập W&B và dòng `logger.group=$model_name` trong cả hai lệnh.
+- **Tắt W&B** bằng `logger=none` trong cả lệnh train và evaluate. Trên Kaggle, bỏ đoạn đăng nhập W&B, dòng `logger.group=$model_name` trong cả hai lệnh và bỏ qua cell cuối quản lý artifact.
 - **Bật W&B** bằng `logger=wandb logger.mode=online logger.entity=TEN_ENTITY project.name=TEN_PROJECT`. Thay `TEN_ENTITY` và `TEN_PROJECT` bằng workspace và project riêng. Lưu API key trong Kaggle Secrets với tên `WANDB_API_KEY` và cấp quyền cho notebook. Nếu chạy local, đăng nhập bằng `wandb login`.
 
 ## Chạy local
@@ -182,19 +182,19 @@ python eval_sam_auto.py \
 
 **U-Net → SAM box:** dùng mask dự đoán của U-Net ở ngưỡng đã chọn để tạo box cho SAM. Script chấm cả U-Net baseline và kết quả sau SAM. SAM không học thêm.
 
-Đăng nhập `wandb login` bằng tài khoản có quyền đọc artifact trước khi chạy.
+Để tái lập thiết lập trong báo cáo, tải `checkpoints/ut13/best.ckpt` từ thư mục Google Drive ở mục **Tra cứu thực nghiệm** và đặt file theo đường dẫn đó trong repo. Đây là checkpoint mặc định của chế độ `unet_box`. Chạy lệnh sau với `logger=none` để đánh giá mà không cần tài khoản W&B.
 
 ```bash
 python eval_sam_auto.py \
     +sam_mode=unet_box \
-    +unet_artifact=DL_team_8/polyp-segmentation/best-model-unet_resnet34-ut13:v16 \
+    +unet_checkpoint=checkpoints/ut13/best.ckpt \
     +unet_threshold=0.5 +sam_threshold=0.5 \
     dataset.batch_size=1 dataset.download=true \
     project.run_id=unet-ut13-sam-box project.mode=test project.seed=42 \
     logger=none
 ```
 
-Nếu checkpoint đã có trên máy, thay `+unet_artifact=...` bằng `'+unet_checkpoint=/duong/dan/best.ckpt'`. Script khôi phục kiến trúc, kích thước ảnh và eval transform theo config checkpoint U-Net. Nếu dataset đã có, dùng `'dataset.root_dir=/duong/dan/Kvasir-SEG' dataset.download=false`.
+Nếu lưu checkpoint ở nơi khác, sửa `+unet_checkpoint` theo đường dẫn thực tế. Script khôi phục kiến trúc, kích thước ảnh và eval transform theo config checkpoint U-Net. Nếu dataset đã có, dùng `'dataset.root_dir=/duong/dan/Kvasir-SEG' dataset.download=false`.
 
 `+unet_threshold` điều khiển mask U-Net dùng tạo box; `+sam_threshold` điều khiển mask đầu ra SAM. Đây là đặt ngưỡng thủ công, chưa có bước tự động tune trên validation trong script này.
 
@@ -202,13 +202,25 @@ Kết quả lưu tại `outputs/sam-auto/<run_id>/`: mask PNG từng ảnh và `
 
 ### Chạy demo trực quan hóa
 
-Demo Streamlit đọc kết quả đã xuất, không cần chạy model lại khi xem ảnh. Chạy từ thư mục gốc repo:
+Chạy hai lệnh dưới đây từ thư mục gốc repo sau khi kích hoạt môi trường Python.
+
+**1. Xuất kết quả test.** Tải file `checkpoints/st23/best-ema.ckpt` từ thư mục Google Drive ở mục **Tra cứu thực nghiệm**.
+
+Trong lệnh dưới đây, `--data-root` trỏ tới thư mục `Kvasir-SEG` chứa trực tiếp cả hai thư mục `images/` và `masks/`. Nếu dữ liệu nằm ở nơi khác, thay `"datasets/kvasir-seg/Kvasir-SEG"` bằng đường dẫn thực tế. Nếu checkpoint nằm ở nơi khác, thêm `--checkpoint "đường/dẫn/best-ema.ckpt"`.
 
 ```bash
-python -m streamlit run demo.py
+python export_test.py --data-root "datasets/kvasir-seg/Kvasir-SEG" --output outputs/b4-st23-ema-test
 ```
 
-Mở địa chỉ local do terminal hiển thị (thường là `http://localhost:8501`). Mở sidebar bên trái nếu đang thu gọn và chọn **Folder kết quả**. Mặc định demo đọc `outputs/b4-st23-ema-test`.
+Lệnh xuất 100 ảnh test ở ngưỡng mặc định `0.5`. Trọng số được đọc từ checkpoint tải về.
+
+**2. Mở demo.** Chạy lệnh sau khi export hoàn tất.
+
+```bash
+python -m streamlit run demo.py --server.headless true --server.address 127.0.0.1 --server.port 8501
+```
+
+Mở [demo trên máy local](http://127.0.0.1:8501). Demo tự đọc `outputs/b4-st23-ema-test`, hiển thị ảnh và tính lại điểm khi đổi threshold.
 
 Folder kết quả cần có cấu trúc:
 
@@ -220,12 +232,6 @@ outputs/b4-st23-ema-test/
 └── probabilities/           # Một file <tên_ảnh>.npz cho mỗi dòng CSV
 ```
 
-Mỗi file NPZ cần chứa `probability`, `ground_truth` và `image`, được tạo bởi `export_test.py`. Để xuất dữ liệu từ checkpoint B4 dùng trong demo, đăng nhập W&B và chạy:
-
-```bash
-python export_test.py --artifact DL_team_8/polyp-segmentation/best-model-segformer-st23-ema:v0 --output outputs/b4-st23-ema-test --threshold 0.5
-```
-
-Có thể chạy export trên Kaggle rồi tải folder kết quả về local. Không đưa dữ liệu hoặc checkpoint lớn vào Git. Nếu có dataset local, thêm `--data-root /duong/dan/Kvasir-SEG` vào lệnh export.
+Thanh threshold hoạt động khi có đủ file `probabilities/*.npz` tương ứng với các ảnh trong `per-image.csv`. Có thể chạy export trên Kaggle rồi tải cả thư mục kết quả về máy để mở trong demo.
 
 Trong sidebar, dùng **Threshold phân đoạn**, **Khoảng Dice của ảnh**, thứ tự sắp xếp và tìm tên ảnh để khám phá kết quả. Bật **Hiển thị bộ ảnh sau lọc** rồi đặt **Số ảnh hiển thị tối đa** để giới hạn số ảnh visualize. Mỗi ảnh có Dice/IoU riêng cùng ảnh gốc, ground truth overlay và TP/FP/FN overlay (xanh lá/tím hồng/xanh dương).

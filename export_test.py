@@ -1,4 +1,4 @@
-"""Export all test predictions from an exact W&B checkpoint artifact."""
+"""Export all test predictions from a local checkpoint or a W&B artifact."""
 import argparse
 import csv
 import hashlib
@@ -15,12 +15,17 @@ import torch
 from hydra.utils import instantiate
 from omegaconf import OmegaConf
 from tqdm import tqdm
-import wandb
+
+
+DEFAULT_CHECKPOINT = Path('checkpoints/st23/best-ema.ckpt')
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--artifact', default='DL_team_8/polyp-segmentation/best-model-segformer-st23-ema:v0')
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--checkpoint', type=Path, default=DEFAULT_CHECKPOINT,
+                        help=f'Path to a local model checkpoint (default: {DEFAULT_CHECKPOINT.as_posix()})')
+    source.add_argument('--artifact', help='Download this W&B artifact explicitly')
     parser.add_argument('--data-root', help='Directory containing images/ and masks/')
     parser.add_argument('--split', default='kvasir-seg.json')
     parser.add_argument('--output', default='outputs/b4-st23-ema-test')
@@ -28,12 +33,23 @@ def main():
     args = parser.parse_args()
     if not 0 < args.threshold < 1:
         raise ValueError('threshold must lie between zero and one')
-    artifact = wandb.Api(timeout=120).artifact(args.artifact, type='model')
-    folder = Path(artifact.download())
-    candidates = [p for p in folder.rglob('*') if p.suffix in {'.ckpt', '.pt', '.pth'}]
-    if len(candidates) != 1:
-        raise RuntimeError(f'Expected one checkpoint: {candidates}')
-    checkpoint = torch.load(candidates[0], map_location='cpu', weights_only=False)
+    checkpoint_path = args.checkpoint
+    if args.artifact:
+        import wandb
+
+        artifact = wandb.Api(timeout=120).artifact(args.artifact, type='model')
+        folder = Path(artifact.download())
+        candidates = [p for p in folder.rglob('*') if p.suffix in {'.ckpt', '.pt', '.pth'}]
+        if len(candidates) != 1:
+            raise RuntimeError(f'Expected one checkpoint: {candidates}')
+        checkpoint_path = candidates[0]
+        provenance = {'artifact': args.artifact, 'digest': artifact.digest}
+    else:
+        if not checkpoint_path.is_file():
+            parser.error(f'Checkpoint not found: {checkpoint_path}. Download it from the Google Drive '
+                         'folder linked in README.md, or pass --checkpoint with an existing file.')
+        provenance = {'checkpoint': str(checkpoint_path)}
+    checkpoint = torch.load(checkpoint_path, map_location='cpu', weights_only=False)
     cfg = checkpoint['config']
     if OmegaConf.is_config(cfg):
         cfg = OmegaConf.to_container(cfg, resolve=True)
@@ -92,7 +108,7 @@ def main():
     with (output/'per-image.csv').open('w',encoding='utf-8-sig',newline='') as f:
         writer=csv.DictWriter(f,fieldnames=list(rows[0]));writer.writeheader();writer.writerows(rows)
     totals={key:sum(r[key] for r in rows) for key in colors}
-    summary=dict(artifact=args.artifact,digest=artifact.digest,images=len(rows),threshold=args.threshold,
+    summary=dict(**provenance,images=len(rows),threshold=args.threshold,
                  image_size=dataset_cfg['image_size'],model_config=cfg['model'],epoch=checkpoint.get('epoch'),
                  split_sha256=hashlib.sha256(Path(args.split).read_bytes()).hexdigest(),**totals)
     summary['dice']=(2*totals['TP']+1e-7)/(2*totals['TP']+totals['FP']+totals['FN']+1e-7)
@@ -100,7 +116,8 @@ def main():
     (output/'metrics.json').write_text(json.dumps(summary,indent=2),encoding='utf-8')
     print(json.dumps(summary,indent=2))
     import shutil
-    print('ZIP:',shutil.make_archive(str(output),'zip',output))
+    archive_path = shutil.make_archive(str(output), 'zip', output)
+    print('ZIP:', ascii(archive_path))
 
 
 if __name__=='__main__': main()
