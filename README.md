@@ -43,9 +43,8 @@ Bài tập lớn dùng thư viện chính là PyTorch để xây dựng và hu�
 ├── train.py                     # Huấn luyện và lưu checkpoint
 ├── evaluate.py                  # Đánh giá checkpoint và xuất mask dự đoán
 ├── eval_sam_auto.py             # Đánh giá SAM ở chế độ tự động hoặc dùng box từ U-Net
-├── export_test.py               # Xuất dự đoán và metric theo từng ảnh test
 ├── visualize_test.py            # Hiển thị mask dự đoán và mask chuẩn
-├── demo.py                      # Giao diện Streamlit xem kết quả đã xuất
+├── demo.py                      # Suy luận SegFormer B4 và xem kết quả trên Streamlit
 └── requirements.txt             # Thư viện Python cho môi trường local
 ```
 
@@ -63,7 +62,7 @@ Tra mã ở cột **exp code** trong bảng tổng hợp thực nghiệm, rồi 
 
 ## Dữ liệu
 
-Dùng bản Kvasir-SEG [`datnd004/kvasir-seg`](https://www.kaggle.com/datasets/datnd004/kvasir-seg). Repo đọc danh sách tên ảnh của từng tập từ [`kvasir-seg.json`](kvasir-seg.json). Bộ chia cố định này gồm 1.000 cặp ảnh và mask, mỗi tên ảnh chỉ thuộc một tập. Các run dùng lại danh sách đó khi tải dữ liệu.
+Dùng bản Kvasir-SEG [`datnd004/kvasir-seg`](https://www.kaggle.com/datasets/datnd004/kvasir-seg). Repo đọc danh sách tên ảnh của từng tập từ [`kvasir-seg.json`](kvasir-seg.json). Bộ chia cố định gồm 1.000 cặp ảnh/mask (không trùng lặp giữa các tập) và được dùng chung cho mọi run.
 
 | Tập | Số cặp ảnh và mask | Vai trò |
 | --- | ---: | --- |
@@ -170,7 +169,7 @@ Khi đổi mô hình, truyền cùng cấu hình mô hình và preprocessing cho
 
 `eval_sam_auto.py` dùng SAM 1 ViT-B (`facebook/sam-vit-base`), giữ nguyên trọng số khi suy luận.
 
-**SAM auto:** tạo lưới điểm 8×8, sinh mask ứng viên và chọn mask có điểm chất lượng do SAM dự đoán cao nhất. Đây là zero-shot với prompt tự động; quy tắc chọn mask không bảo đảm chọn đúng polyp.
+**SAM auto:** tạo lưới điểm 8×8, sinh mask ứng viên và chọn mask có điểm chất lượng do SAM dự đoán cao nhất. Chế độ zero-shot tự tạo prompt nên không phải lúc nào cũng bắt đúng vùng polyp.
 
 ```bash
 python eval_sam_auto.py \
@@ -180,47 +179,33 @@ python eval_sam_auto.py \
     logger=none
 ```
 
-**U-Net → SAM box:** dùng mask dự đoán của U-Net ở ngưỡng đã chọn để tạo box cho SAM. Script chấm cả U-Net baseline và kết quả sau SAM. SAM không học thêm.
+**U-Net → SAM box:** dùng mask dự đoán của U-Net để tạo box cho SAM. Script chấm cả U-Net baseline và kết quả sau SAM (SAM không học thêm).
 
-Để tái lập thiết lập trong báo cáo, tải `checkpoints/ut13/best.ckpt` từ thư mục Google Drive ở mục **Tra cứu thực nghiệm** và đặt file theo đường dẫn đó trong repo. Đây là checkpoint mặc định của chế độ `unet_box`. Chạy lệnh sau với `logger=none` để đánh giá mà không cần tài khoản W&B.
+Chế độ `unet_box` dùng checkpoint mặc định `checkpoints/ut13/best.ckpt`. Để dùng file U-Net khác đã có trên máy, thêm `'+unet_checkpoint=/duong/dan/best.ckpt'`. Script khôi phục kiến trúc, kích thước ảnh và eval transform theo config checkpoint U-Net. Chạy lệnh sau để đánh giá:
 
 ```bash
 python eval_sam_auto.py \
     +sam_mode=unet_box \
-    +unet_checkpoint=checkpoints/ut13/best.ckpt \
     +unet_threshold=0.5 +sam_threshold=0.5 \
     dataset.batch_size=1 dataset.download=true \
     project.run_id=unet-ut13-sam-box project.mode=test project.seed=42 \
     logger=none
 ```
 
-Nếu lưu checkpoint ở nơi khác, sửa `+unet_checkpoint` theo đường dẫn thực tế. Script khôi phục kiến trúc, kích thước ảnh và eval transform theo config checkpoint U-Net. Nếu dataset đã có, dùng `'dataset.root_dir=/duong/dan/Kvasir-SEG' dataset.download=false`.
-
-`+unet_threshold` điều khiển mask U-Net dùng tạo box; `+sam_threshold` điều khiển mask đầu ra SAM. Đây là đặt ngưỡng thủ công, chưa có bước tự động tune trên validation trong script này.
+`+unet_threshold` lựa chọn threshold cho mask U-Net dùng tạo box; `+sam_threshold` lựa chọn threshold cho mask đầu ra của SAM.
 
 Kết quả lưu tại `outputs/sam-auto/<run_id>/`: mask PNG từng ảnh và `metrics.json`. File JSON có Dice/IoU sau SAM; chế độ `unet_box` có thêm `unet_baseline`.
 
 ### Chạy demo trực quan hóa
 
-Chạy hai lệnh dưới đây từ thư mục gốc repo sau khi kích hoạt môi trường Python.
-
-**1. Xuất kết quả test.** Tải file `checkpoints/st23/best-ema.ckpt` từ thư mục Google Drive ở mục **Tra cứu thực nghiệm**.
-
-Trong lệnh dưới đây, `--data-root` trỏ tới thư mục `Kvasir-SEG` chứa trực tiếp cả hai thư mục `images/` và `masks/`. Nếu dữ liệu nằm ở nơi khác, thay `"datasets/kvasir-seg/Kvasir-SEG"` bằng đường dẫn thực tế. Nếu checkpoint nằm ở nơi khác, thêm `--checkpoint "đường/dẫn/best-ema.ckpt"`.
-
-```bash
-python export_test.py --data-root "datasets/kvasir-seg/Kvasir-SEG" --output outputs/b4-st23-ema-test
-```
-
-Lệnh xuất 100 ảnh test ở ngưỡng mặc định `0.5`. Trọng số được đọc từ checkpoint tải về.
-
-**2. Mở demo.** Chạy lệnh sau khi export hoàn tất.
+Đặt dataset local tại `datasets/kvasir-seg/Kvasir-SEG`, thư mục chứa trực tiếp `images/` và `masks/`. Nếu lưu ở nơi khác, đặt biến môi trường `POLYP_DATA_ROOT` thành đường dẫn thư mục dataset.
 
 ```bash
 python -m streamlit run demo.py --server.headless true --server.address 127.0.0.1 --server.port 8501
 ```
 
-Mở [demo trên máy local](http://127.0.0.1:8501). Demo tự đọc `outputs/b4-st23-ema-test`, hiển thị ảnh và tính lại điểm khi đổi threshold.
+Mở [demo trên máy local](http://127.0.0.1:8501). Trong sidebar, gõ hoặc chọn **Mã run SegFormer** từ `st01` đến `st28`. Mặc định là `st23` (B4 + EMA). Khi chưa có kết quả trước đó, code tự động tải checkpoint xuống `checkpoints/<mã_run>/`. Ví dụ `st23` được đặt tại `checkpoints/st23/best-ema.ckpt`.
+Demo chạy 100 ảnh test và lưu kết quả ở ngưỡng `0.5`.
 
 Folder kết quả cần có cấu trúc:
 
@@ -229,9 +214,7 @@ outputs/b4-st23-ema-test/
 ├── metrics.json
 ├── per-image.csv
 ├── figures/                 # Hình đã xuất cho từng ảnh
+├── predictions/             # Mask dự đoán theo ngưỡng mặc định
+├── error_masks/             # Mask màu TP/FP/FN
 └── probabilities/           # Một file <tên_ảnh>.npz cho mỗi dòng CSV
 ```
-
-Thanh threshold hoạt động khi có đủ file `probabilities/*.npz` tương ứng với các ảnh trong `per-image.csv`. Có thể chạy export trên Kaggle rồi tải cả thư mục kết quả về máy để mở trong demo.
-
-Trong sidebar, dùng **Threshold phân đoạn**, **Khoảng Dice của ảnh**, thứ tự sắp xếp và tìm tên ảnh để khám phá kết quả. Bật **Hiển thị bộ ảnh sau lọc** rồi đặt **Số ảnh hiển thị tối đa** để giới hạn số ảnh visualize. Mỗi ảnh có Dice/IoU riêng cùng ảnh gốc, ground truth overlay và TP/FP/FN overlay (xanh lá/tím hồng/xanh dương).

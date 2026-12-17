@@ -9,11 +9,13 @@ from hydra.utils import instantiate
 from omegaconf import DictConfig, OmegaConf
 from transformers import SamModel, SamProcessor
 
+from src.utils.drive import ensure_drive_checkpoint
 from src.utils.metrics import BinarySegmentationMetrics
 from src.utils.seed import seed_everything
 
 
 DEFAULT_UNET_CHECKPOINT = Path("checkpoints/ut13/best.ckpt")
+DEFAULT_UNET_DRIVE_ID = "1yG7usepROWtkqjBA1B6fommFznvdAHud"
 
 
 def _extract_prompt(gt_mask: np.ndarray, mode: str) -> dict[str, object] | None:
@@ -51,14 +53,14 @@ def main(cfg: DictConfig):
                 raise RuntimeError(f"Expected one checkpoint, found {candidates}; pass +unet_checkpoint=...")
             checkpoint_path = candidates[0]
         else:
-            checkpoint_path = DEFAULT_UNET_CHECKPOINT
+            checkpoint_path = ensure_drive_checkpoint(DEFAULT_UNET_CHECKPOINT, DEFAULT_UNET_DRIVE_ID)
         if not checkpoint_path.is_file():
             raise FileNotFoundError(
                 f"U-Net checkpoint not found: {checkpoint_path}. "
                 "Download it from the Google Drive folder in README.md or pass +unet_checkpoint=PATH."
             )
 
-        checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+        checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=not (checkpoint_override or artifact_name))
         saved = checkpoint["config"]
         model_config = dict(saved["model"])
         if "encoder_weights" in model_config:

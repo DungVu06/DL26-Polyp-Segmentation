@@ -1,13 +1,148 @@
-"""Local viewer: streamlit run demo_b4.py."""
+"""Local viewer: streamlit run demo.py."""
 from pathlib import Path
 import csv
+import hashlib
 import json
+import logging
+import os
+
+from filelock import FileLock
 import numpy as np
 from PIL import Image
 import streamlit as st
 
+from src.utils.drive import ensure_drive_checkpoint
+
 ROOT = Path(__file__).resolve().parent
+DEFAULT_FOLDER = ROOT / 'outputs/b4-st23-ema-test'
 COLORS = {'TP': np.array([40,220,100]), 'FP': np.array([255,0,255]), 'FN': np.array([30,150,255])}
+
+
+def has_results(folder):
+    return (folder / 'per-image.csv').is_file() and (folder / 'metrics.json').is_file()
+
+
+def run_inference(folder, checkpoint_path, data_root):
+    import cv2
+    import torch
+    from hydra.utils import instantiate
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
+    from matplotlib.patches import Patch
+    from omegaconf import OmegaConf
+
+    split_file = ROOT / 'kvasir-seg.json'
+    checkpoint = torch.load(checkpoint_path, map_location='cpu', weights_only=True)
+    config = checkpoint['config']
+    if OmegaConf.is_config(config):
+        config = OmegaConf.to_container(config, resolve=True)
+
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    model_config = {**config['model'], 'pretrained': False}
+    model = instantiate(OmegaConf.create(model_config)).to(device).eval()
+    model.load_state_dict(checkpoint['model_state_dict'], strict=True)
+    epoch = checkpoint.get('epoch')
+    del checkpoint
+
+    dataset_config = dict(config['dataset'])
+    dataset_config.update(
+        root_dir=str(data_root), split_file=str(split_file), download=False,
+        batch_size=1, num_workers=0, persistent_workers=False,
+        train_transform=dataset_config['eval_transform'],
+    )
+    data = instantiate(OmegaConf.create(dataset_config))
+    data.setup()
+    test_count = len(data.splits['test'])
+    if test_count != 100:
+        raise ValueError(f'Tập test phải có 100 ảnh, hiện có {test_count}.')
+
+    for subfolder in ('probabilities', 'figures', 'predictions', 'error_masks'):
+        (folder / subfolder).mkdir(parents=True, exist_ok=True)
+    threshold = 0.5
+    rows = []
+    progress = st.progress(0, text=f'Đã xử lý 0/{test_count} ảnh')
+    try:
+        with torch.inference_mode():
+            for images, masks, (name,) in data.test_dataloader():
+                logits = model(images.to(device))
+                if logits.shape != masks.shape or not torch.isfinite(logits).all():
+                    raise ValueError(f'Dự đoán không hợp lệ cho ảnh {name}.')
+                probability = torch.sigmoid(logits)[0, 0].cpu().numpy()
+                target = masks[0, 0].numpy() > 0.5
+                prediction = probability >= threshold
+                measures = score(prediction, target)
+                stem = Path(name).stem
+                original_path = data.dataset_root / 'images' / name
+                original = cv2.imdecode(np.frombuffer(original_path.read_bytes(), dtype=np.uint8), cv2.IMREAD_COLOR)
+                rgb = cv2.cvtColor(cv2.resize(original, (target.shape[1], target.shape[0])), cv2.COLOR_BGR2RGB)
+
+                np.savez_compressed(folder / 'probabilities' / f'{stem}.npz',
+                                    probability=probability, ground_truth=target, image=rgb)
+                Image.fromarray(prediction.astype(np.uint8) * 255).save(folder / 'predictions' / f'{stem}.png')
+
+                errors = np.zeros_like(rgb)
+                for label, region in [('TP', prediction & target), ('FP', prediction & ~target), ('FN', ~prediction & target)]:
+                    errors[region] = COLORS[label]
+                Image.fromarray(errors).save(folder / 'error_masks' / f'{stem}.png')
+                truth_overlay = rgb.copy()
+                truth_overlay[target] = 0.35 * rgb[target] + 0.65 * COLORS['TP']
+                error_overlay = rgb.copy()
+                foreground = prediction | target
+                error_overlay[foreground] = 0.15 * rgb[foreground] + 0.85 * errors[foreground]
+
+                figure = Figure(figsize=(12, 4))
+                FigureCanvasAgg(figure)
+                for ax, panel, title in zip(figure.subplots(1, 3), [rgb, truth_overlay, error_overlay],
+                                            ['Image', 'Ground truth overlay', 'TP / FP / FN overlay']):
+                    ax.imshow(panel, interpolation='nearest')
+                    ax.set_title(title)
+                    ax.set_axis_off()
+                figure.suptitle(f"{stem} | Dice {measures['dice']:.5f} | IoU {measures['iou']:.5f}")
+                figure.legend(handles=[Patch(color=color / 255, label=key) for key, color in COLORS.items()],
+                              loc='lower center', ncol=3)
+                figure.tight_layout(rect=(0, 0.07, 1, 0.92))
+                figure.savefig(folder / 'figures' / f'{stem}.png', dpi=160)
+                figure.clear()
+
+                rows.append({'filename': name, **measures, 'TN': int((~prediction & ~target).sum())})
+                progress.progress(len(rows) / test_count, text=f'Đã xử lý {len(rows)}/{test_count} ảnh')
+    finally:
+        progress.empty()
+
+    with (folder / 'per-image.csv').open('w', encoding='utf-8-sig', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    totals = {key: sum(row[key] for row in rows) for key in COLORS}
+    tp, fp, fn = (totals[key] for key in ('TP', 'FP', 'FN'))
+    summary = dict(checkpoint=str(checkpoint_path), images=test_count, threshold=threshold,
+                   image_size=dataset_config['image_size'], model_config=config['model'], epoch=epoch,
+                   split_sha256=hashlib.sha256(split_file.read_bytes()).hexdigest(), **totals,
+                   dice=(2 * tp + 1e-7) / (2 * tp + fp + fn + 1e-7),
+                   iou=(tp + 1e-7) / (tp + fp + fn + 1e-7))
+    summary_temp = folder / 'metrics.json.tmp'
+    summary_temp.write_text(json.dumps(summary, indent=2), encoding='utf-8')
+    summary_temp.replace(folder / 'metrics.json')
+
+
+def generate_results(folder, run_code, entry):
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with FileLock(str(folder) + '.lock'):
+        if has_results(folder):
+            return
+        data_root = ROOT / os.environ.get('POLYP_DATA_ROOT', 'datasets/kvasir-seg/Kvasir-SEG')
+        if not all((data_root / name).is_dir() for name in ('images', 'masks')):
+            raise FileNotFoundError(f'Thiếu images/ hoặc masks/ trong {data_root}. Đặt POLYP_DATA_ROOT tới thư mục Kvasir-SEG.')
+        checkpoint_override = os.environ.get('POLYP_CHECKPOINT') if run_code == 'st23' else None
+        if checkpoint_override:
+            checkpoint = ROOT / checkpoint_override
+            if not checkpoint.is_file():
+                raise FileNotFoundError(f'Thiếu checkpoint tại {checkpoint}. Kiểm tra POLYP_CHECKPOINT.')
+        else:
+            with st.spinner(f'Đang chuẩn bị checkpoint {run_code} từ máy hoặc Google Drive.'):
+                checkpoint = ensure_drive_checkpoint(ROOT / entry['path'], entry['drive_id'])
+        run_inference(folder, checkpoint, data_root)
+
 
 @st.cache_data
 def load_data(folder, stamp):
@@ -28,12 +163,29 @@ def score(pred, gt):
     return dict(TP=tp, FP=fp, FN=fn, dice=(2*tp+1e-7)/(2*tp+fp+fn+1e-7), iou=(tp+1e-7)/(tp+fp+fn+1e-7))
 
 st.set_page_config(page_title='SegFormer · Test explorer', layout='wide')
-st.title('SegFormer B4 · Test explorer')
+checkpoint_registry = json.loads((ROOT / 'configs/segformer_demo_checkpoints.json').read_text(encoding='utf-8'))
+run_code = st.sidebar.selectbox('Mã run SegFormer', list(checkpoint_registry),
+                                index=list(checkpoint_registry).index('st23'), key='run_code')
+run_folder = DEFAULT_FOLDER if run_code == 'st23' else ROOT / 'outputs' / f'segformer-{run_code}-test'
+st.title(f'SegFormer · Kết quả test {run_code}')
 st.caption('Khám phá kết quả từng ảnh • TP xanh lá / FP tím hồng / FN xanh dương')
-folder = Path(st.sidebar.text_input('Folder kết quả', str('outputs/b4-st23-ema-test'), key='folder'))
-if not (folder/'per-image.csv').is_file():
-    st.info('Chọn folder có per-image.csv và metrics.json.'); st.stop()
-stamp = ((folder/'per-image.csv').stat().st_mtime_ns,
+custom_folder = st.sidebar.text_input('Folder kết quả', placeholder=str(run_folder.relative_to(ROOT)), key='folder').strip()
+folder = (ROOT / custom_folder).resolve() if custom_folder else run_folder.resolve()
+if not has_results(folder):
+    if folder != run_folder.resolve():
+        st.info('Chọn folder có per-image.csv và metrics.json.')
+        st.stop()
+    try:
+        with st.spinner(f'Đang chuẩn bị kết quả test cho {run_code}. Lần đầu có thể mất vài phút.', show_time=True):
+            generate_results(folder, run_code, checkpoint_registry[run_code])
+    except FileNotFoundError as error:
+        st.error(str(error))
+        st.stop()
+    except Exception as error:
+        logging.getLogger(__name__).exception('Demo inference failed')
+        st.error(str(error))
+        st.stop()
+stamp = ((folder/'per-image.csv').stat().st_mtime_ns, (folder/'metrics.json').stat().st_mtime_ns,
          tuple((p.name,p.stat().st_mtime_ns) for p in sorted((folder/'probabilities').glob('*.npz'))))
 rows, summary, bundles = load_data(str(folder), stamp)
 dynamic = len(bundles) == len(rows) and bool(rows)
@@ -42,7 +194,6 @@ threshold = st.sidebar.slider('Threshold phân đoạn', .01, .99, float(summary
 if not dynamic:
     threshold = float(summary.get('threshold', .5))
     st.sidebar.info('Đang xem mask đã lưu. Cần đủ file probabilities/*.npz để thay đổi threshold thật.')
-    st.sidebar.code('python export_test.py --output outputs/b4-st23-ema-test')
 dice_range = st.sidebar.slider('Khoảng Dice của ảnh', 0., 1., (0.,1.), .01, key='dice_range')
 order = st.sidebar.selectbox('Sắp xếp Dice', ['Thấp → cao','Cao → thấp'], key='order')
 search = st.sidebar.text_input('Tìm tên ảnh', key='search')

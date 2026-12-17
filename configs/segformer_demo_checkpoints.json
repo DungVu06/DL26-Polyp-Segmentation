@@ -1,0 +1,114 @@
+{
+  "st01": {
+    "path": "checkpoints/st01/best.ckpt",
+    "drive_id": "1JXra8kHNWzWLPWK27nsjpNJisjz7h9OF"
+  },
+  "st02": {
+    "path": "checkpoints/st02/best.ckpt",
+    "drive_id": "1_m25yZzcJQcD-_IwFKWngpdirgIV-_rR"
+  },
+  "st03": {
+    "path": "checkpoints/st03/best.ckpt",
+    "drive_id": "1mAi_0P9DRngVfi0rVDGFvEewk0mzCpgd"
+  },
+  "st04": {
+    "path": "checkpoints/st04/best.ckpt",
+    "drive_id": "1HQjPmlxXYZYP7I6jJRbJ266EWRmwDOtF"
+  },
+  "st05": {
+    "path": "checkpoints/st05/best.ckpt",
+    "drive_id": "1UIHDxBBseuncn5gF-o2X1DmCGK2wwiHB"
+  },
+  "st06": {
+    "path": "checkpoints/st06/best.ckpt",
+    "drive_id": "1_QyX5OXNkv0axhDVIhaW8gzE1PYaA3c3"
+  },
+  "st07": {
+    "path": "checkpoints/st07/best.ckpt",
+    "drive_id": "1El28C7emaA8mZd6ZeJATDVFxxzvZC8ri"
+  },
+  "st08": {
+    "path": "checkpoints/st08/best.ckpt",
+    "drive_id": "1AX1Ks3TdRG9_UIEbUHzHjvFHHCOHaLC-"
+  },
+  "st09": {
+    "path": "checkpoints/st09/best.ckpt",
+    "drive_id": "18j6zauXmeJpT8EjlUw11UpickCRNr9Fs"
+  },
+  "st10": {
+    "path": "checkpoints/st10/best.ckpt",
+    "drive_id": "1lRhwtD-iaskYlJMhm7pt3tmJUNL1_acP"
+  },
+  "st11": {
+    "path": "checkpoints/st11/best.ckpt",
+    "drive_id": "17xru_WhaCe5hzSnHtNOSr5Ihpvy_JoEm"
+  },
+  "st12": {
+    "path": "checkpoints/st12/best.ckpt",
+    "drive_id": "1_X84kgXhqT8m9GMdP8lELQH8bYiF5IH0"
+  },
+  "st13": {
+    "path": "checkpoints/st13/best.ckpt",
+    "drive_id": "1XL9IwSkDG4LMyAjKUzuFroft7Jt6783d"
+  },
+  "st14": {
+    "path": "checkpoints/st14/best.ckpt",
+    "drive_id": "1JyQtXxfk4PqwOtnp3Ij-XoKzfhpveqI9"
+  },
+  "st15": {
+    "path": "checkpoints/st15/best.ckpt",
+    "drive_id": "1o55SqvtEtLvUWxUZ53aJigvEWRx-8U0C"
+  },
+  "st16": {
+    "path": "checkpoints/st16/best.ckpt",
+    "drive_id": "1xTVYgC2m5LtOzccfV0tTxE9YAD8Meq4i"
+  },
+  "st17": {
+    "path": "checkpoints/st17/best.ckpt",
+    "drive_id": "1YBnif30iuQDRVTkkTK-atxX7T13EW906"
+  },
+  "st18": {
+    "path": "checkpoints/st18/best.ckpt",
+    "drive_id": "1FwbRkgiVz0HQQul236m_-44HbRKXb-vf"
+  },
+  "st19": {
+    "path": "checkpoints/st19/best.ckpt",
+    "drive_id": "1v8s65BkCmKIVFQMtfTNluAUlvrjhT7K3"
+  },
+  "st20": {
+    "path": "checkpoints/st20/best.ckpt",
+    "drive_id": "1joOk276EQt7bQxDNTRAJMhRkKI2A-Qhe"
+  },
+  "st21": {
+    "path": "checkpoints/st21/best.ckpt",
+    "drive_id": "1edYXj4RvfnqfcoOvBdvbmJpQwWKYFGta"
+  },
+  "st22": {
+    "path": "checkpoints/st22/best.ckpt",
+    "drive_id": "1AQaXfX8JCAZeRPKqhFRNhgkTFQFI91k_"
+  },
+  "st23": {
+    "path": "checkpoints/st23/best-ema.ckpt",
+    "drive_id": "1a4pqFC5iHwV3shKfyqC58oxtlu0yJ_JB"
+  },
+  "st24": {
+    "path": "checkpoints/st24/best-ema.ckpt",
+    "drive_id": "1Dzrg4J-U_6Qj7pAx8wZ5A1TCJFYn9HpE"
+  },
+  "st25": {
+    "path": "checkpoints/st25/best-ema.ckpt",
+    "drive_id": "10Q9ypjt3R4bD3sLYlxvn5kvxplsJy982"
+  },
+  "st26": {
+    "path": "checkpoints/st26/best-ema.ckpt",
+    "drive_id": "1MW-FJeX6smBoYCujg5a0W9b5rCwHhwHA"
+  },
+  "st27": {
+    "path": "checkpoints/st27/best.ckpt",
+    "drive_id": "1tjFtMFS8qzJjK8zre4czCweUcImsNUmf"
+  },
+  "st28": {
+    "path": "checkpoints/st28/best.ckpt",
+    "drive_id": "1yR4JniwMb2xFi8U0enf7rpRXhfJCONGO"
+  }
+}

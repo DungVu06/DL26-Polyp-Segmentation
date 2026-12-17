@@ -10,6 +10,14 @@ import torch
 from torch.utils.data import DataLoader, Dataset
 
 
+def _read_image(path: Path, flags: int) -> np.ndarray | None:
+    # OpenCV's Windows file reader can fail on paths containing Unicode.
+    contents = path.read_bytes()
+    if not contents:
+        return None
+    return cv2.imdecode(np.frombuffer(contents, dtype=np.uint8), flags)
+
+
 class KvasirSegDataset(Dataset):
     def __init__(
         self,
@@ -39,8 +47,8 @@ class KvasirSegDataset(Dataset):
 
     def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor, str]:
         filename = self.filenames[index]
-        image = cv2.imread(str(self.image_dir / filename), cv2.IMREAD_COLOR)
-        mask = cv2.imread(str(self.mask_dir / filename), cv2.IMREAD_GRAYSCALE)
+        image = _read_image(self.image_dir / filename, cv2.IMREAD_COLOR)
+        mask = _read_image(self.mask_dir / filename, cv2.IMREAD_GRAYSCALE)
         if image is None or mask is None:
             raise RuntimeError(f"Could not read image/mask pair: {filename}")
 
